@@ -3,7 +3,7 @@ from openpyxl import Workbook, load_workbook
 from datetime import datetime
 from dateutil.relativedelta import relativedelta
 from dotenv import load_dotenv
-import os, mysql.connector
+import os, mysql.connector, uuid
 
 load_dotenv()
 
@@ -30,6 +30,22 @@ def get_last_n_months(n):
 
     return months
 
+def approve_resident(resident_id):
+
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        UPDATE residents
+        SET status = 'approved'
+        WHERE resident_id = %s
+    """,
+    (resident_id,))
+
+    conn.commit()
+
+    cursor.close()
+    conn.close()
 
 @app.route('/')
 def home():
@@ -44,6 +60,72 @@ def home():
         amenities=amenities
     )
 
+@app.route('/register', methods=['GET', 'POST'])
+def register():
+
+    if request.method == "GET":
+        return render_template("register.html")
+
+    name = request.form.get("name")
+    flat = request.form.get("flat")
+    mobile = request.form.get("mobile")
+    resident_type = request.form.get("resident_type")
+
+    if not all([name, flat, mobile, resident_type]):
+        return "Please fill all fields", 400
+
+    resident_id = str(uuid.uuid4())[:8].upper()
+
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        INSERT INTO residents
+        (
+            resident_id,
+            name,
+            flat,
+            mobile,
+            resident_type,
+            status
+        )
+        VALUES
+        (
+            %s, %s, %s, %s, %s, %s
+        )
+    """,
+    (
+        resident_id,
+        name,
+        flat,
+        mobile,
+        resident_type,
+        "pending"
+    ))
+
+    conn.commit()
+
+    cursor.close()
+    conn.close()
+
+    return render_template("register_success.html", resident_id=resident_id)
+
+@app.route('/pending-residents')
+def pending_residents():
+
+    residents = get_pending_residents()
+
+    return render_template(
+        'pending_residents.html',
+        residents=residents
+    )
+
+@app.route('/approve-resident/<resident_id>', methods=['POST'])
+def approve_resident_route(resident_id):
+
+    approve_resident(resident_id)
+
+    return redirect('/pending-residents')
 
 @app.route('/attendance', methods=['GET', 'POST'])
 def get_details():
@@ -154,6 +236,25 @@ def get_resident_details(resident_id):
     conn.close()
 
     return resident
+
+def get_pending_residents():
+
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+
+    cursor.execute("""
+        SELECT *
+        FROM residents
+        WHERE status = 'pending'
+        ORDER BY name
+    """)
+
+    residents = cursor.fetchall()
+
+    cursor.close()
+    conn.close()
+
+    return residents
 
 def get_amenity_details(amenity_id):
     conn = get_db_connection()

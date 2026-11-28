@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Pending Residents</title>
+</head>
+<body>
+
+<h2>Pending Resident Approvals</h2>
+
+<table border="1">
+
+    <tr>
+        <th>Resident ID</th>
+        <th>Name</th>
+        <th>Flat</th>
+        <th>Mobile</th>
+        <th>Type</th>
+        <th>Status</th>
+        <th>Action</th>
+    </tr>
+
+    {% for resident in residents %}
+    <tr>
+        <td>{{ resident.resident_id }}</td>
+        <td>{{ resident.name }}</td>
+        <td>{{ resident.flat }}</td>
+        <td>{{ resident.mobile }}</td>
+        <td>{{ resident.resident_type }}</td>
+        <td>{{ resident.status }}</td>
+        <td>
+            <form method="POST" action="/approve-resident/{{ resident.resident_id }}">
+                <button type="submit"> Approve </button>
+            </form>
+        </td>
+    </tr>
+    {% endfor %}
+
+</table>
+
+</body>
+</html>
