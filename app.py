@@ -133,8 +133,12 @@ def get_details():
     results = []
 
     months = get_last_n_months(n=12)
-    residents = get_residents()
+    residents = []
     amenities = get_amenities()
+
+    flat_search = request.args.get("flat_search", "").upper()
+    if flat_search:
+        residents = get_residents_by_flat(flat_search)
 
     if request.method == "POST":
 
@@ -190,6 +194,7 @@ def get_residents():
     cursor.execute("""
         SELECT resident_id, name
         FROM residents
+        WHERE status = 'approved'
         ORDER BY name
     """)
 
@@ -199,6 +204,28 @@ def get_residents():
     conn.close()
 
     return residents
+
+def get_residents_by_flat(flat):
+
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+
+    cursor.execute("""
+        SELECT resident_id, name
+        FROM residents
+        WHERE flat = %s
+        AND status = 'approved'
+        ORDER BY name
+    """,
+    (flat,))
+    
+    residents = cursor.fetchall()
+
+    cursor.close()
+    conn.close()
+
+    return residents
+
 
 def get_amenities():
     conn = get_db_connection()

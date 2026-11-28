@@ -8,23 +8,23 @@
 </head>
 
 <body>
-    <!-- Background collage -->
-    <div class="background">
-        <div class="img1"></div>
-        <div class="img2"></div>
-        <div class="img3"></div>
-        <div class="img4"></div>
-    </div>
-    <div class="overlay"></div>
-
     <!-- Main content -->
     <div class="content">
         <h2>Welcome to Ivy Apartments</h2>
+        <div class="card">
+            <h3>Find Your Flat</h3>
+            <form method="GET" action="/attendance">
+                <input type="text" name="flat_search" placeholder="A602" required>
+                <button type="submit"> Search </button>
+            </form>
+        </div>
+
         <div class="card">
             <h3>Enter Your Attendance</h3>
             <form method="POST" action="/attendance">
                 <table>
                     <tr>
+                        {% if residents %}
                         <td><label for="name">Resident Name</label></td>
                         <td><select name="resident_id">
                                 {% for resident in residents %}
@@ -33,7 +33,8 @@
                                 </option>
                                 {% endfor %}
                             </select>
-                        </td>   
+                        </td>
+                        {% endif %}
                     </tr>
                     <tr>
                         <td><label for="purpose">Purpose</label></td>
