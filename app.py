@@ -2,21 +2,22 @@ from flask import Flask, request, render_template, redirect
 from openpyxl import Workbook, load_workbook
 from datetime import datetime
 from dateutil.relativedelta import relativedelta
+from dotenv import load_dotenv
 import os, mysql.connector
 
+load_dotenv()
 
 app = Flask(__name__)
 
-db_config = {
-    'host': 'ivy-db-server.mysql.database.azure.com',
-    'user': 'ivyadmin',
-    'password': 'Coll@bora7e',
-    'database': 'attendance_db',
-    'ssl_ca': 'DigiCertGlobalRootCA.crt.pem' 
-}
-
-conn = mysql.connector.connect(**db_config)
-cursor = conn.cursor()
+def get_db_connection():
+    return mysql.connector.connect(
+        host=os.getenv("DB_HOST"),
+        port=int(os.getenv("DB_PORT")),
+        user=os.getenv("DB_USER"),
+        password=os.getenv("DB_PASSWORD"),
+        database=os.getenv("DB_NAME"),
+        ssl_ca='DigiCertGlobalRootCA.crt.pem'
+    )
 
 
 def get_last_n_months(n):
@@ -47,10 +48,10 @@ def get_details():
         purpose = request.form.get('purpose')
         action = request.form.get('action')
 
-        if not all([name, flat, id, purpose, action]):
+        if not all([name, flat, member_id, purpose, action]):
             return "Missing form data. Please fill all fields.", 400
         
-        now = datetime.datetime.now()
+        now = datetime.now()
         date = now.date()
         time = now.time()
         
@@ -81,9 +82,12 @@ def get_details():
     if query and amenity and month:
         results = search_in_sheet(query, amenity, month)
 
-    return render_template('templates/home.html', results=results)
+    return render_template('home.html', results=results)
 
 def write_to_sheet(row_data):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
     cursor.execute("""
         INSERT INTO attendance (name, flat, member_id, purpose, date, in_time)
         VALUES (%s, %s, %s, %s, %s, %s)
@@ -95,6 +99,9 @@ def write_to_sheet(row_data):
 
 
 def update_out_time(row_data):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
     cursor.execute("""
         UPDATE attendance SET out_time = %s
         WHERE name = %s AND flat = %s AND member_id = %s AND purpose = %s AND date = %s AND out_time IS NULL
@@ -105,12 +112,17 @@ def update_out_time(row_data):
     conn.close()
 
 def search_in_sheet(query, amenity, month):
-    cursor.execute(""" SELECT * FROM attendance
-                   WHERE name=? OR flat=?, (query, query)
-                   """)
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+            SELECT * FROM attendance
+            WHERE name=%s OR flat=%s
+            """, (query, query)
+            )
     results = cursor.fetchall()
 
     return results                 
 
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=8080)
+    app.run(host='0.0.0.0', port=5000)
