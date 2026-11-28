@@ -16,7 +16,7 @@ def get_db_connection():
         user=os.getenv("DB_USER"),
         password=os.getenv("DB_PASSWORD"),
         database=os.getenv("DB_NAME"),
-        ssl_ca='DigiCertGlobalRootCA.crt.pem'
+        #ssl_ca='DigiCertGlobalRootCA.crt.pem'
     )
 
 
@@ -34,26 +34,39 @@ def get_last_n_months(n):
 @app.route('/')
 def home():
     months = get_last_n_months(n=12)
-    return render_template('home.html', months=months)
+    residents = get_residents()
+
+    return render_template(
+        'home.html',
+        months=months,
+        residents=residents
+    )
 
 
 @app.route('/attendance', methods=['GET', 'POST'])
 def get_details():
     results = []
+    
     # get details to write to excel
-    if request.method == 'POST':
-        name = request.form.get('name')
-        flat = request.form.get('flat')
-        member_id = request.form.get('id')
-        purpose = request.form.get('purpose')
-        action = request.form.get('action')
+    if request.method == "POST":
+        resident_id = request.form.get("resident_id")
+        purpose = request.form.get("purpose")
+        action = request.form.get("action")
 
-        if not all([name, flat, member_id, purpose, action]):
-            return "Missing form data. Please fill all fields.", 400
-        
+        if not all([resident_id, purpose, action]):
+            return "Missing form data", 400
+
+        resident = get_resident_details(resident_id)
+
+        name = resident["name"]
+        flat = resident["flat"]
+        member_id = resident["resident_id"]
+
         now = datetime.now()
         date = now.date()
         time = now.time()
+
+    # Existing insert/update logic
         
         # if action == 'in':
         #     row = [name, flat, id, purpose, date_str, time_str, ""]
@@ -81,8 +94,49 @@ def get_details():
 
     if query and amenity and month:
         results = search_in_sheet(query, amenity, month)
+        months = get_last_n_months(n=12)
+        residents = get_residents()
 
-    return render_template('home.html', results=results)
+        return render_template('home.html',results=results,
+            months=months, residents=residents )
+
+
+def get_residents():
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+
+    cursor.execute("""
+        SELECT resident_id, name
+        FROM residents
+        ORDER BY name
+    """)
+
+    residents = cursor.fetchall()
+
+    cursor.close()
+    conn.close()
+
+    return residents
+
+def get_resident_details(resident_id):
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+
+    cursor.execute(
+        """
+        SELECT *
+        FROM residents
+        WHERE resident_id = %s
+        """,
+        (resident_id,)
+    )
+
+    resident = cursor.fetchone()
+
+    cursor.close()
+    conn.close()
+
+    return resident
 
 def write_to_sheet(row_data):
     conn = get_db_connection()
@@ -122,7 +176,10 @@ def search_in_sheet(query, amenity, month):
             )
     results = cursor.fetchall()
 
+    cursor.close()
+    conn.close()
+
     return results                 
 
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=5000)
+    app.run(host='0.0.0.0', port=5000) 

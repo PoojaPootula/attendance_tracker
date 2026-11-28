@@ -3,57 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <title>Ivy Apartments</title>
-    <style>
-        body, html {
-            margin: 0;
-            padding: 0;
-            height: 100%;
-            font-family: sans-serif;
-        }
-
-        .background {
-            position: fixed;
-            width: 100%;
-            height: 100%;
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            grid-template-rows: 1fr 1fr;
-            z-index: -2;
-        }
-
-        .background div {
-            background-size: cover;
-            background-position: center;
-        }
-
-        .img1 { background-image: url("{{ url_for('static', filename='images/gym1.jpg') }}"); }
-        .img2 { background-image: url("{{ url_for('static', filename='images/sp.jfif') }}"); }
-        .img3 { background-image: url("{{ url_for('static', filename='images/tt.jpg') }}"); }
-        .img4 { background-image: url("{{ url_for('static', filename='images/carrom.jpg') }}"); }
-
-        .overlay {
-            position: fixed;
-            top: 0; left: 0;
-            width: 100%; height: 100%;
-            background-color: rgba(0, 0, 0, 0.5); /* darkens the background */
-            z-index: -1;
-        }
-
-        .content {
-            padding: 40px;
-            color: white;
-        }
-
-        label {
-            color: white;
-        }
-
-        table {
-            background: rgba(0, 0, 0, 0.4);
-            padding: 20px;
-            border-radius: 8px;
-        }
-    </style>
+    <link rel="stylesheet"
+      href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 <body>
     <!-- Background collage -->
@@ -68,12 +19,17 @@
     <!-- Main content -->
     <div class="content">
         <h2>Welcome to Ivy Apartments</h2>
+        <div class="card">
         <h3>Enter Your Attendance</h3>
         <form method="POST" action="/attendance">
             <table>
-                <tr><td><label for="name">Name</label></td><td><input type="text" id="name" name="name" required></td></tr>
-                <tr><td><label for="flat">Flat</label></td><td><input type="text" id="flat" name="flat" required></td></tr>
-                <tr><td><label for="id">ID</label></td><td><input type="number" id="id" name="id" required></td></tr>
+                <select name="resident_id">
+                    {% for resident in residents %}
+                    <option value="{{ resident.resident_id }}">
+                        {{ resident.name }}
+                    </option>
+                    {% endfor %}
+                </select>
                 <tr><td><label for="purpose">Purpose</label></td>
                     <td><select name="purpose" required>
                         <option value="">--Select--</option>
@@ -91,10 +47,9 @@
                 <tr><td colspan="2" style="text-align:center"><button type="submit">Submit</button></td></tr>
             </table>
         </form>
+        </div>
 
-        <br><br>
-
-        <!-- Search Attendance -->
+        <div>
         <form method="GET" action="/attendance">
             <h3>Search Your Attendance</h3>
             <label for="query">Search by Name or Flat:</label>
@@ -114,7 +69,9 @@
             </select>
             <button type="submit">Submit</button>
         </form>
+        </div>
 
+        <div class="card">
         {% if results %}
         <h4>Search Results:</h4>
         <table border="1">
@@ -124,6 +81,7 @@
             {% endfor %}
         </table>
         {% endif %}
+        </div>
     </div>
 </body>
 </html>
