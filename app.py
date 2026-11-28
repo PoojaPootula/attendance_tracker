@@ -35,11 +35,13 @@ def get_last_n_months(n):
 def home():
     months = get_last_n_months(n=12)
     residents = get_residents()
+    amenities=get_amenities()
 
     return render_template(
         'home.html',
         months=months,
-        residents=residents
+        residents=residents,
+        amenities=amenities
     )
 
 
@@ -50,21 +52,24 @@ def get_details():
 
     months = get_last_n_months(n=12)
     residents = get_residents()
+    amenities = get_amenities()
 
     if request.method == "POST":
 
         resident_id = request.form.get("resident_id")
-        purpose = request.form.get("purpose")
+        amenity_id = request.form.get("amenity_id")
         action = request.form.get("action")
 
-        if not all([resident_id, purpose, action]):
+        if not all([resident_id, amenity_id, action]):
             return "Missing form data", 400
 
         resident = get_resident_details(resident_id)
+        amenity = get_amenity_details(amenity_id)
 
         name = resident["name"]
         flat = resident["flat"]
         member_id = resident["resident_id"]
+        purpose = amenity["amenity_name"]
 
         now = datetime.now()
         date = now.date()
@@ -91,7 +96,8 @@ def get_details():
         "home.html",
         results=results,
         months=months,
-        residents=residents
+        residents=residents,
+        amenities=amenities
     )
 
 
@@ -112,6 +118,23 @@ def get_residents():
 
     return residents
 
+def get_amenities():
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+
+    cursor.execute("""
+        SELECT amenity_id, amenity_name
+        FROM amenities
+    """)
+
+    amenities = cursor.fetchall()
+
+    cursor.close()
+    conn.close()
+
+    return amenities
+    
+
 def get_resident_details(resident_id):
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
@@ -131,6 +154,26 @@ def get_resident_details(resident_id):
     conn.close()
 
     return resident
+
+def get_amenity_details(amenity_id):
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+
+    cursor.execute(
+        """
+        SELECT *
+        FROM amenities
+        WHERE amenity_id = %s
+        """,
+        (amenity_id,)
+    )
+
+    amenity = cursor.fetchone()
+
+    cursor.close()
+    conn.close()
+
+    return amenity
 
 def write_to_sheet(row_data):
     conn = get_db_connection()

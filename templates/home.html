@@ -1,11 +1,12 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <title>Ivy Apartments</title>
-    <link rel="stylesheet"
-      href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
+
 <body>
     <!-- Background collage -->
     <div class="background">
@@ -20,68 +21,91 @@
     <div class="content">
         <h2>Welcome to Ivy Apartments</h2>
         <div class="card">
-        <h3>Enter Your Attendance</h3>
-        <form method="POST" action="/attendance">
-            <table>
-                <select name="resident_id">
-                    {% for resident in residents %}
-                    <option value="{{ resident.resident_id }}">
-                        {{ resident.name }}
-                    </option>
-                    {% endfor %}
-                </select>
-                <tr><td><label for="purpose">Purpose</label></td>
-                    <td><select name="purpose" required>
-                        <option value="">--Select--</option>
-                        <option value="Gym">Gym</option>
-                        <option value="Carroms">Carroms</option>
-                        <option value="Table Tennis">Table Tennis</option>
-                        <option value="Swimming Pool">Swimming Pool</option>
-                    </select></td></tr>
-                <tr><td><label for="action">Action</label></td>
-                    <td><select name="action" required>
-                        <option value="">--Select--</option>
-                        <option value="in">Check In</option>
-                        <option value="out">Check Out</option>
-                    </select></td></tr>
-                <tr><td colspan="2" style="text-align:center"><button type="submit">Submit</button></td></tr>
-            </table>
-        </form>
+            <h3>Enter Your Attendance</h3>
+            <form method="POST" action="/attendance">
+                <table>
+                    <tr>
+                        <td><label for="name">Resident Name</label></td>
+                        <td><select name="resident_id">
+                                {% for resident in residents %}
+                                <option value="{{ resident.resident_id }}">
+                                    {{ resident.name }}
+                                </option>
+                                {% endfor %}
+                            </select>
+                        </td>   
+                    </tr>
+                    <tr>
+                        <td><label for="purpose">Purpose</label></td>
+                        <td>
+                            <select name="amenity_id">
+                                <option value="">--Select--</option>
+                                {% for amenity in amenities %}
+                                <option value="{{ amenity.amenity_id }}">
+                                    {{ amenity.amenity_name }}
+                                </option>
+                                {% endfor %}
+                            </select>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td><label for="action">Action</label></td>
+                        <td><select name="action" required>
+                                <option value="">--Select--</option>
+                                <option value="in">Check In</option>
+                                <option value="out">Check Out</option>
+                            </select></td>
+                    </tr>
+                    <tr>
+                        <td colspan="2" style="text-align:center"><button type="submit">Submit</button></td>
+                    </tr>
+                </table>
+            </form>
         </div>
 
         <div>
-        <form method="GET" action="/attendance">
-            <h3>Search Your Attendance</h3>
-            <label for="query">Search by Name or Flat:</label>
-            <input type="text" name="query" required />
-            <select name="amenity" required>
-                <option value="">--Select Amenity--</option>
-                <option value="Gym">Gym</option>
-                <option value="Carroms">Carroms</option>
-                <option value="Table Tennis">Table Tennis</option>
-                <option value="Swimming Pool">Swimming Pool</option>
-            </select>
-            <select name="month" required>
-                <option value="">--Select Month--</option>
-                {% for month in months %}
+            <form method="GET" action="/attendance">
+                <h3>Search Your Attendance</h3>
+                <label for="query">Search by Name or Flat:</label>
+                <input type="text" name="query" required />
+                <select name="amenity" required>
+                    <option value="">--Select Amenity--</option>
+                    <option value="Gym">Gym</option>
+                    <option value="Carroms">Carroms</option>
+                    <option value="Table Tennis">Table Tennis</option>
+                    <option value="Swimming Pool">Swimming Pool</option>
+                </select>
+                <select name="month" required>
+                    <option value="">--Select Month--</option>
+                    {% for month in months %}
                     <option value="{{ month }}">{{ month.replace('_', ' ') }}</option>
-                {% endfor %}
-            </select>
-            <button type="submit">Submit</button>
-        </form>
+                    {% endfor %}
+                </select>
+                <button type="submit">Submit</button>
+            </form>
         </div>
 
         <div class="card">
-        {% if results %}
-        <h4>Search Results:</h4>
-        <table border="1">
-            <tr><th>Name</th><th>Flat</th><th>ID</th><th>Purpose</th><th>Date</th><th>In-Time</th><th>Out-Time</th><th>Time Spent</th></tr>
-            {% for row in results %}
-            <tr>{% for item in row %}<td>{{ item }}</td>{% endfor %}</tr>
-            {% endfor %}
-        </table>
-        {% endif %}
+            {% if results %}
+            <h4>Search Results:</h4>
+            <table border="1">
+                <tr>
+                    <th>Name</th>
+                    <th>Flat</th>
+                    <th>ID</th>
+                    <th>Purpose</th>
+                    <th>Date</th>
+                    <th>In-Time</th>
+                    <th>Out-Time</th>
+                    <th>Time Spent</th>
+                </tr>
+                {% for row in results %}
+                <tr>{% for item in row %}<td>{{ item }}</td>{% endfor %}</tr>
+                {% endfor %}
+            </table>
+            {% endif %}
         </div>
     </div>
 </body>
+
 </html>
