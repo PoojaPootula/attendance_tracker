@@ -52,12 +52,14 @@ def home():
     months = get_last_n_months(n=12)
     residents = get_residents()
     amenities=get_amenities()
+    occupancy = get_current_occupancy()
 
     return render_template(
         'home.html',
         months=months,
         residents=residents,
-        amenities=amenities
+        amenities=amenities,
+        occupancy=occupancy
     )
 
 @app.route('/register', methods=['GET', 'POST'])
@@ -87,11 +89,12 @@ def register():
             flat,
             mobile,
             resident_type,
-            status
+            status,
+            society_id
         )
         VALUES
         (
-            %s, %s, %s, %s, %s, %s
+            %s, %s, %s, %s, %s, %s, %s
         )
     """,
     (
@@ -100,7 +103,8 @@ def register():
         flat,
         mobile,
         resident_type,
-        "pending"
+        "pending",
+        1
     ))
 
     conn.commit()
@@ -186,6 +190,26 @@ def get_details():
         amenities=amenities
     )
 
+def get_current_occupancy():
+    
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+
+    cursor.execute("""
+        SELECT
+            purpose,
+            COUNT(*) AS count
+        FROM attendance
+        WHERE out_time IS NULL
+        GROUP BY purpose
+    """)
+
+    occupancy = cursor.fetchall()
+
+    cursor.close()
+    conn.close()
+
+    return occupancy
 
 def get_residents():
     conn = get_db_connection()

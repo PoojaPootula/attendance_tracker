@@ -12,6 +12,16 @@
     <div class="content">
         <h2>Welcome to Ivy Apartments</h2>
         <div class="card">
+            <h3>Live Occupancy</h3>
+            {% for item in occupancy %}
+            <p>
+                {{ item.purpose }} :
+                {{ item.count }}
+            </p>
+            {% endfor %}
+        </div>
+        
+        <div class="card">
             <h3>Find Your Flat</h3>
             <form method="GET" action="/attendance">
                 <input type="text" name="flat_search" placeholder="A602" required>
