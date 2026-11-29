@@ -47,158 +47,13 @@ def approve_resident(resident_id):
     cursor.close()
     conn.close()
 
-@app.route('/')
-def home():
-    months = get_last_n_months(n=12)
-    residents = get_residents()
-    amenities=get_amenities()
-    occupancy = get_current_occupancy()
-
-    return render_template(
-        'home.html',
-        months=months,
-        residents=residents,
-        amenities=amenities,
-        occupancy=occupancy
-    )
-
-@app.route('/register', methods=['GET', 'POST'])
-def register():
-
-    if request.method == "GET":
-        return render_template("register.html")
-
-    name = request.form.get("name")
-    flat = request.form.get("flat")
-    mobile = request.form.get("mobile")
-    resident_type = request.form.get("resident_type")
-
-    if not all([name, flat, mobile, resident_type]):
-        return "Please fill all fields", 400
-
-    resident_id = str(uuid.uuid4())[:8].upper()
-
-    conn = get_db_connection()
-    cursor = conn.cursor()
-
-    cursor.execute("""
-        INSERT INTO residents
-        (
-            resident_id,
-            name,
-            flat,
-            mobile,
-            resident_type,
-            status,
-            society_id
-        )
-        VALUES
-        (
-            %s, %s, %s, %s, %s, %s, %s
-        )
-    """,
-    (
-        resident_id,
-        name,
-        flat,
-        mobile,
-        resident_type,
-        "pending",
-        1
-    ))
-
-    conn.commit()
-
-    cursor.close()
-    conn.close()
-
-    return render_template("register_success.html", resident_id=resident_id)
-
-@app.route('/pending-residents')
-def pending_residents():
-
-    residents = get_pending_residents()
-
-    return render_template(
-        'pending_residents.html',
-        residents=residents
-    )
-
-@app.route('/approve-resident/<resident_id>', methods=['POST'])
-def approve_resident_route(resident_id):
-
-    approve_resident(resident_id)
-
-    return redirect('/pending-residents')
-
-@app.route('/attendance', methods=['GET', 'POST'])
-def get_details():
-
-    results = []
-
-    months = get_last_n_months(n=12)
-    residents = []
-    amenities = get_amenities()
-
-    flat_search = request.args.get("flat_search", "").upper()
-    if flat_search:
-        residents = get_residents_by_flat(flat_search)
-
-    if request.method == "POST":
-
-        resident_id = request.form.get("resident_id")
-        amenity_id = request.form.get("amenity_id")
-        action = request.form.get("action")
-
-        if not all([resident_id, amenity_id, action]):
-            return "Missing form data", 400
-
-        resident = get_resident_details(resident_id)
-        amenity = get_amenity_details(amenity_id)
-
-        name = resident["name"]
-        flat = resident["flat"]
-        member_id = resident["resident_id"]
-        purpose = amenity["amenity_name"]
-
-        now = datetime.now()
-        date = now.date()
-        time = now.time()
-
-        if action == "in":
-            row = [name, flat, member_id, purpose, date, time]
-            write_to_sheet(row)
-            return redirect("/")
-
-        elif action == "out":
-            row = [time, name, flat, member_id, purpose, date]
-            update_out_time(row)
-            return redirect("/")
-
-    query = request.args.get("query")
-    amenity = request.args.get("amenity")
-    month = request.args.get("month")
-
-    if query and amenity and month:
-        results = search_in_sheet(query, amenity, month)
-
-    return render_template(
-        "home.html",
-        results=results,
-        months=months,
-        residents=residents,
-        amenities=amenities
-    )
-
 def get_current_occupancy():
     
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
 
     cursor.execute("""
-        SELECT
-            purpose,
-            COUNT(*) AS count
+        SELECT purpose, COUNT(*) AS count
         FROM attendance
         WHERE out_time IS NULL
         GROUP BY purpose
@@ -368,7 +223,161 @@ def search_in_sheet(query, amenity, month):
     cursor.close()
     conn.close()
 
-    return results                 
+    return results
+
+
+@app.route('/')
+def home():
+    months = get_last_n_months(n=12)
+    residents = []
+    flat_search=""
+    amenities = get_amenities()
+    occupancy = get_current_occupancy()
+
+    return render_template(
+        'home.html',
+        months=months,
+        residents=residents,
+        flat_search=flat_search,
+        amenities=amenities,
+        occupancy=occupancy
+    )
+
+
+@app.route('/register', methods=['GET', 'POST'])
+def register():
+    if request.method == "GET":
+        return render_template("register.html")
+
+    name = request.form.get("name")
+    flat = request.form.get("flat")
+    mobile = request.form.get("mobile")
+    resident_type = request.form.get("resident_type")
+
+    if not all([name, flat, mobile, resident_type]):
+        return "Please fill all fields", 400
+
+    resident_id = str(uuid.uuid4())[:8].upper()
+
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        INSERT INTO residents
+        (
+            resident_id,
+            name,
+            flat,
+            mobile,
+            resident_type,
+            status,
+            society_id
+        )
+        VALUES
+        (
+            %s, %s, %s, %s, %s, %s, %s
+        )
+    """,
+    (
+        resident_id,
+        name,
+        flat,
+        mobile,
+        resident_type,
+        "pending",
+        1
+    ))
+
+    conn.commit()
+
+    cursor.close()
+    conn.close()
+
+    return render_template("register_success.html", name=name)
+
+
+@app.route('/pending-residents')
+def pending_residents():
+    residents = get_pending_residents()
+
+    return render_template(
+        'pending_residents.html',
+        residents=residents
+    )
+
+
+@app.route('/approve-resident/<resident_id>', methods=['POST'])
+def approve_resident_route(resident_id):
+    approve_resident(resident_id)
+
+    return redirect('/pending-residents')
+
+
+@app.route('/attendance', methods=['GET', 'POST'])
+def get_details():
+    results = []
+
+    months = get_last_n_months(n=12)
+    residents = []
+    resident_message=""
+    amenities = get_amenities()
+
+    flat_search = request.args.get("flat_search", "").upper()
+    if flat_search:
+        residents = get_residents_by_flat(flat_search)
+
+        if not residents:
+            resident_message = (
+                f"No approved residents found for Flat {flat_search}."
+                f" Check the flat number or register as a new resident."
+                )             
+
+    if request.method == "POST":
+        resident_id = request.form.get("resident_id")
+        amenity_id = request.form.get("amenity_id")
+        action = request.form.get("action")
+
+        if not all([resident_id, amenity_id, action]):
+            return "Missing form data", 400
+
+        resident = get_resident_details(resident_id)
+        amenity = get_amenity_details(amenity_id)
+
+        name = resident["name"]
+        flat = resident["flat"]
+        member_id = resident["resident_id"]
+        purpose = amenity["amenity_name"]
+
+        now = datetime.now()
+        date = now.date()
+        time = now.time()
+
+        if action == "in":
+            row = [name, flat, member_id, purpose, date, time]
+            write_to_sheet(row)
+            return redirect("/")
+
+        elif action == "out":
+            row = [time, name, flat, member_id, purpose, date]
+            update_out_time(row)
+            return redirect("/")
+
+    query = request.args.get("query")
+    amenity = request.args.get("amenity")
+    month = request.args.get("month")
+
+    if query and amenity and month:
+        results = search_in_sheet(query, amenity, month)
+
+    return render_template(
+        "home.html",
+        results=results,
+        months=months,
+        residents=residents,
+        flat_search=flat_search,
+        resident_message=resident_message,
+        amenities=amenities
+    )
 
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=5000) 
+    app.run(host='0.0.0.0', port=5000, debug=True) 

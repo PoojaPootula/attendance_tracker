@@ -5,38 +5,60 @@
     <meta charset="UTF-8">
     <title>Ivy Apartments</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&display=swap"
+        rel="stylesheet">
 </head>
 
 <body>
     <!-- Main content -->
     <div class="content">
-        <h2>Welcome to Ivy Apartments</h2>
+        <div class="hero">
+            <h1>🏢 Ivy Apartments</h1>
+            <p> Live. Play. Connect. </p>
+            <a href="/register" class="register-btn">
+            Register as Resident
+        </a>
+        </div>
         <div class="card">
             <h3>Live Occupancy</h3>
-            {% for item in occupancy %}
-            <p>
-                {{ item.purpose }} :
-                {{ item.count }}
-            </p>
-            {% endfor %}
+            <div class="occupancy-container">
+                {% for item in occupancy %}
+                    <div class="occupancy-card">
+                        <h1>{% if item.purpose == 'Gym' %}🏋</h1>
+                       {% elif item.purpose == 'Swimming Pool' %}🏊
+                        {% elif item.purpose == 'Table Tennies' %}🏓
+                        {% elif item.purpose == 'Carroms' %}♟
+                        {% endif %}
+                        <h3>{{ item.purpose }}</h3>
+                        <h3>{{ item.count }} </h3>
+                        <p>Active</p>
+                    </div>
+                {% endfor %}
+            </div>
         </div>
-        
+
         <div class="card">
             <h3>Find Your Flat</h3>
             <form method="GET" action="/attendance">
-                <input type="text" name="flat_search" placeholder="A602" required>
+                <input type="text" name="flat_search" value="{{ flat_search }}" placeholder="A602" required>
                 <button type="submit"> Search </button>
+                {% if resident_message %}
+                    <p class="error-message"> {{ resident_message }} </p>
+                    <a href='/register' class="register-btn"> Register Here </a>
+                {% endif %}
             </form>
         </div>
 
         <div class="card">
-            <h3>Enter Your Attendance</h3>
+            <h3>Access Amenity</h3>
             <form method="POST" action="/attendance">
                 <table>
                     <tr>
                         {% if residents %}
-                        <td><label for="name">Resident Name</label></td>
+                        <p> Residents found for Flat {{ flat_search }} </p>
+                        <td><label for="name">Select Resident</label></td>
                         <td><select name="resident_id">
+                            <option value="">--Select--</option>
                                 {% for resident in residents %}
                                 <option value="{{ resident.resident_id }}">
                                     {{ resident.name }}
@@ -74,17 +96,18 @@
             </form>
         </div>
 
-        <div>
+        <div class="card">
             <form method="GET" action="/attendance">
-                <h3>Search Your Attendance</h3>
+                <h3>Attendance History</h3>
                 <label for="query">Search by Name or Flat:</label>
                 <input type="text" name="query" required />
-                <select name="amenity" required>
+                <select name="amenity">
                     <option value="">--Select Amenity--</option>
-                    <option value="Gym">Gym</option>
-                    <option value="Carroms">Carroms</option>
-                    <option value="Table Tennis">Table Tennis</option>
-                    <option value="Swimming Pool">Swimming Pool</option>
+                    {% for amenity in amenities %}
+                    <option value="{{ amenity.amenity_name }}">
+                        {{ amenity.amenity_name }}
+                    </option>
+                    {% endfor %}
                 </select>
                 <select name="month" required>
                     <option value="">--Select Month--</option>
