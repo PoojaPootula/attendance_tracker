@@ -150,3 +150,51 @@ table {
 
     font-weight: bold;
 }
+
+.welcome-banner {
+
+    background: linear-gradient(
+        135deg,
+        #667eea,
+        #764ba2
+    );
+
+    color: white;
+
+    padding: 20px;
+
+    border-radius: 15px;
+
+    margin-bottom: 20px;
+
+    text-align: center;
+}
+
+.navbar {
+
+    display: flex;
+
+    justify-content: flex-end;
+
+    gap: 20px;
+
+    padding: 15px 30px;
+}
+.navbar a {
+
+    color: Green;
+
+    text-decoration: none;
+
+    font-weight: 600;
+}
+.navbar span {
+    color: green;
+    font-weight: bold;
+}
+
+.username {
+    color: #FFD700;
+
+    font-weight: bold;
+}

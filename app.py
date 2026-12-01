@@ -1,4 +1,4 @@
-from flask import Flask, request, render_template, redirect
+from flask import Flask, request, render_template, redirect, session
 from openpyxl import Workbook, load_workbook
 from datetime import datetime
 from dateutil.relativedelta import relativedelta
@@ -8,6 +8,7 @@ import os, mysql.connector, uuid
 load_dotenv()
 
 app = Flask(__name__)
+app.secret_key = os.getenv("SECRET_KEY")
 
 def get_db_connection():
     return mysql.connector.connect(
@@ -29,6 +30,23 @@ def get_last_n_months(n):
         months.append(date.strftime('%b_%Y'))
 
     return months
+
+def authenticate_user(mobile, password):
+
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+
+    cursor.execute("""
+        SELECT * FROM residents
+        WHERE mobile = %s AND password = %s AND status = 'approved'
+    """, (mobile, password))
+
+    user = cursor.fetchone()
+
+    cursor.close()
+    conn.close()
+
+    return user
 
 def approve_resident(resident_id):
 
@@ -233,6 +251,7 @@ def home():
     flat_search=""
     amenities = get_amenities()
     occupancy = get_current_occupancy()
+    logged_in_user = session.get('name')
 
     return render_template(
         'home.html',
@@ -240,7 +259,8 @@ def home():
         residents=residents,
         flat_search=flat_search,
         amenities=amenities,
-        occupancy=occupancy
+        occupancy=occupancy,
+        logged_in_user=logged_in_user
     )
 
 
@@ -252,9 +272,10 @@ def register():
     name = request.form.get("name")
     flat = request.form.get("flat")
     mobile = request.form.get("mobile")
+    password = request.form.get("password")
     resident_type = request.form.get("resident_type")
 
-    if not all([name, flat, mobile, resident_type]):
+    if not all([name, flat, mobile, password, resident_type]):
         return "Please fill all fields", 400
 
     resident_id = str(uuid.uuid4())[:8].upper()
@@ -269,13 +290,14 @@ def register():
             name,
             flat,
             mobile,
+            password,
             resident_type,
             status,
             society_id
         )
         VALUES
         (
-            %s, %s, %s, %s, %s, %s, %s
+            %s, %s, %s, %s, %s, %s, %s, %s
         )
     """,
     (
@@ -283,6 +305,7 @@ def register():
         name,
         flat,
         mobile,
+        password,
         resident_type,
         "pending",
         1
@@ -294,6 +317,26 @@ def register():
     conn.close()
 
     return render_template("register_success.html", name=name)
+
+@app.route('/login', methods=['GET', 'POST'])
+def login():
+
+    if request.method == "GET":
+        return render_template("login.html")
+
+    mobile = request.form.get("mobile")
+    password = request.form.get("password")
+
+    user = authenticate_user(mobile, password)
+
+    if user:
+        session['resident_id'] = user['resident_id']
+        session['name'] = user['name']
+        session['flat'] = user['flat']
+
+        return redirect('/')
+
+    return "Invalid Credentials!", 401
 
 
 @app.route('/pending-residents')
@@ -378,6 +421,13 @@ def get_details():
         resident_message=resident_message,
         amenities=amenities
     )
+
+@app.route('/logout')
+def logout():
+
+    session.clear()
+
+    return redirect('/')
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5000, debug=True) 
