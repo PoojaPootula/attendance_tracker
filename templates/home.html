@@ -55,7 +55,7 @@
                         <form method="POST" action="/quick-checkin">
                             <input type="hidden" name="amenity_name" value="{{ item.purpose }}">
                             <input type="hidden" name="action"
-                                value="{% if item.checked_in %} out {% else %} in {% endif %}">
+                                value="{% if item.checked_in %}out{% else %}in{% endif %}">
                             <button type="submit" class="checkin-btn">
                                 {% if item.checked_in %}
                                     Check Out

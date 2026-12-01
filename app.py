@@ -147,8 +147,7 @@ def get_resident_details(resident_id):
 
     cursor.execute(
         """
-        SELECT *
-        FROM residents
+        SELECT * FROM residents
         WHERE resident_id = %s
         """,
         (resident_id,)
@@ -451,10 +450,9 @@ def quick_checkin():
     resident_id = session.get("resident_id")
     purpose = request.form.get("amenity_name")
     action = request.form.get("action")
-    print("ACTION =", action)
 
-    if not resident_id:
-        return redirect('/login')
+    #if not resident_id:
+    #   return redirect('/login')
 
     resident = get_resident_details(resident_id)
     name = resident["name"]
@@ -462,35 +460,15 @@ def quick_checkin():
     member_id = resident["resident_id"]
     purpose = purpose
 
-    now = datetime.now()
-    row = [name,
-        flat,
-        member_id,
-        purpose,
-        now.date(),
-        now.time()
-    ]
-
     if action == "in":
         now = datetime.now()
-        row = [name,
-                flat,
-                member_id,
-                purpose,
-                now.date(),
-                now.time()
+        row = [name, flat, member_id, purpose,
+                now.date(), now.time()
             ]
         write_to_sheet(row)
     elif action == "out":
-        print("CHECKOUT STARTED")
         now = datetime.now()
-        row = [name,
-                flat,
-                member_id,
-                purpose,
-                now.date(),
-                now.time()
-            ]
+        row = [now.time(), member_id, purpose]
         update_out_time(row)
 
     return redirect('/')
