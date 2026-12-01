@@ -220,10 +220,11 @@ def update_out_time(row_data):
 
     cursor.execute("""
         UPDATE attendance SET out_time = %s
-        WHERE name = %s AND flat = %s AND member_id = %s AND purpose = %s AND date = %s AND out_time IS NULL
+        WHERE member_id = %s AND purpose = %s AND out_time IS NULL
         """, row_data)
+    print("Rows updated:", cursor.rowcount)
     
-    conn.commit()
+    conn.commit()  
     cursor.close()
     conn.close()
 
@@ -243,6 +244,22 @@ def search_in_sheet(query, amenity, month):
 
     return results
 
+def is_checked_in(resident_id, amenity_name):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        SELECT * FROM attendance
+        WHERE member_id = %s AND purpose = %s AND out_time IS NULL
+        LIMIT 1
+    """, (resident_id, amenity_name))
+
+    result = cursor.fetchone()
+
+    cursor.close()
+    conn.close()
+
+    return result is not None
 
 @app.route('/')
 def home():
@@ -252,6 +269,12 @@ def home():
     amenities = get_amenities()
     occupancy = get_current_occupancy()
     logged_in_user = session.get('name')
+    logged_in_flat = session.get('flat')
+    resident_id=session.get('resident_id')
+
+    if resident_id:
+        for item in occupancy:
+            item['checked_in'] = is_checked_in(resident_id, item['purpose'])
 
     return render_template(
         'home.html',
@@ -260,7 +283,8 @@ def home():
         flat_search=flat_search,
         amenities=amenities,
         occupancy=occupancy,
-        logged_in_user=logged_in_user
+        logged_in_user=logged_in_user,
+        logged_in_flat=logged_in_flat
     )
 
 
@@ -422,6 +446,56 @@ def get_details():
         amenities=amenities
     )
 
+@app.route('/quick-checkin', methods=['POST'])
+def quick_checkin():
+    resident_id = session.get("resident_id")
+    purpose = request.form.get("amenity_name")
+    action = request.form.get("action")
+    print("ACTION =", action)
+
+    if not resident_id:
+        return redirect('/login')
+
+    resident = get_resident_details(resident_id)
+    name = resident["name"]
+    flat = resident["flat"]
+    member_id = resident["resident_id"]
+    purpose = purpose
+
+    now = datetime.now()
+    row = [name,
+        flat,
+        member_id,
+        purpose,
+        now.date(),
+        now.time()
+    ]
+
+    if action == "in":
+        now = datetime.now()
+        row = [name,
+                flat,
+                member_id,
+                purpose,
+                now.date(),
+                now.time()
+            ]
+        write_to_sheet(row)
+    elif action == "out":
+        print("CHECKOUT STARTED")
+        now = datetime.now()
+        row = [name,
+                flat,
+                member_id,
+                purpose,
+                now.date(),
+                now.time()
+            ]
+        update_out_time(row)
+
+    return redirect('/')
+
+    
 @app.route('/logout')
 def logout():
 
