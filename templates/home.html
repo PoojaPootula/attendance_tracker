@@ -33,24 +33,35 @@
             <h1>🏢 Ivy Apartments</h1>
             <p> Live. Play. Connect. </p>
         </div>
-        {% if logged_in_user %}
+        <!-- {% if logged_in_user %}
             <div class="welcome-banner">
                 <h3>👋 Welcome back, {{ logged_in_user }}</h3>
                 <p> Ready to access community amenities? </p>
             </div>
-        {% endif %}
+        {% endif %} -->
         <div class="card">
-            <h3>Live Occupancy</h3>
+            <h3>Community Activity</h3>
+            <p>People enjoying the amenities right now!</p>
             <div class="occupancy-container">
                 {% for item in occupancy %}
                     <div class="occupancy-card">
                         <h1>{% if item.purpose == 'Gym' %}🏋</h1>
-                       {% elif item.purpose == 'Swimming Pool' %}🏊
-                        {% elif item.purpose == 'Table Tennies' %}🏓
-                        {% elif item.purpose == 'Carroms' %}♟
-                        {% endif %}
-                        <h3>{{ item.purpose }}</h3>
+                        <h2>{{ item.purpose }}</h2>
                         <h3>{{ item.count }} </h3>
+                        <p>Working Out</p>
+                       {% elif item.purpose == 'Swimming Pool' %}🏊
+                       <h2>{{ item.purpose }}</h2>
+                        <h3>{{ item.count }} </h3>
+                        <p>Currently swimming</p>
+                        {% elif item.purpose == 'Table Tennies' %}🏓
+                        <h2>{{ item.purpose }}</h2>
+                        <h3>{{ item.count }} </h3>
+                        <p>Currently playing</p>
+                        {% elif item.purpose == 'Carroms' %}♟
+                        <h2>{{ item.purpose }}</h2>
+                        <h3>{{ item.count }} </h3>
+                        <p>Currently playing</p>
+                        {% endif %}
                         {% if logged_in_user %}
                         <form method="POST" action="/quick-checkin">
                             <input type="hidden" name="amenity_name" value="{{ item.purpose }}">
@@ -71,7 +82,7 @@
         </div>
 
         <div class="card">
-            <h3>Find Your Flat</h3>
+            <h3>🏡Find Your Flat</h3>
             <form method="GET" action="/attendance">
                 <input type="text" name="flat_search" value="{{ flat_search }}" placeholder="A602" required>
                 <button type="submit"> Search </button>
@@ -83,7 +94,8 @@
         </div>
 
         <div class="card">
-            <h3>Access Amenity</h3>
+            <h3>🥎Access an amenity</h3>
+            <p> Where are you heading today?</p>
             <form method="POST" action="/attendance">
                 <table>
                     <tr>
@@ -102,7 +114,7 @@
                         {% endif %}
                     </tr>
                     <tr>
-                        <td><label for="purpose">Purpose</label></td>
+                        <td><label for="purpose">Amenity</label></td>
                         <td>
                             <select name="amenity_id">
                                 <option value="">--Select--</option>
@@ -115,7 +127,7 @@
                         </td>
                     </tr>
                     <tr>
-                        <td><label for="action">Action</label></td>
+                        <td><label for="action">Choose an action</label></td>
                         <td><select name="action" required>
                                 <option value="">--Select--</option>
                                 <option value="in">Check In</option>
