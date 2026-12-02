@@ -1,0 +1,46 @@
+<div class="card">
+
+    <h2>👤 Profile</h2>
+
+    <p>
+        <strong>Name:</strong>
+        {{ resident.name }}
+    </p>
+
+    <p>
+        <strong>Mobile:</strong>
+        {{ resident.mobile }}
+    </p>
+
+    <p>
+        <strong>Flat:</strong>
+        {{ resident.flat }}
+    </p>
+
+    <p>
+        <strong>Resident Type:</strong>
+        {{ resident.resident_type }}
+    </p>
+
+</div>
+<div class="card">
+
+    <h2>
+        👨‍👩‍👧‍👦 Family Members
+    </h2>
+
+    {% for member in family_members %}
+
+        <p>
+
+            {{ member.member_name }}
+
+            -
+            
+            {{ member.relationship }}
+
+        </p>
+
+    {% endfor %}
+
+</div>

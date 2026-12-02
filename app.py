@@ -65,6 +65,24 @@ def approve_resident(resident_id):
     cursor.close()
     conn.close()
 
+def get_profile_details(resident_id):
+
+    conn = get_db_connection()
+
+    cursor = conn.cursor(dictionary=True)
+
+    cursor.execute("""
+        SELECT * FROM residents WHERE resident_id = %s
+    """,
+    (resident_id,))
+
+    resident = cursor.fetchone()
+
+    cursor.close()
+    conn.close()
+
+    return resident
+
 def get_current_occupancy():
     
     conn = get_db_connection()
@@ -83,6 +101,21 @@ def get_current_occupancy():
     conn.close()
 
     return occupancy
+
+def get_max_capacities():
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+
+    cursor.execute("""
+        SELECT amenity_name, max_capacity FROM amenities
+    """)
+
+    max_capacities = cursor.fetchall()
+
+    cursor.close()
+    conn.close()
+
+    return max_capacities
 
 def get_residents():
     conn = get_db_connection()
@@ -303,6 +336,32 @@ def get_family_members(resident_id):
     conn.close()
     return members
 
+def get_active_members(
+    resident_id,
+    amenity_name
+):
+
+    conn = get_db_connection()
+
+    cursor = conn.cursor(dictionary=True)
+
+    cursor.execute("""
+        SELECT DISTINCT name FROM attendance
+        WHERE member_id = %s AND purpose = %s
+        AND out_time IS NULL
+    """,
+    (
+        resident_id,
+        amenity_name
+    ))
+
+    members = cursor.fetchall()
+
+    cursor.close()
+    conn.close()
+
+    return members
+
 @app.route('/')
 def home():
     months = get_last_n_months(n=12)
@@ -316,8 +375,12 @@ def home():
     logged_in_flat = session.get('flat')
     resident_id=session.get('resident_id')
 
-    if resident_id:
-        for item in occupancy:
+    max_capacity = get_max_capacities()
+    capacity_map = {item['amenity_name']: item['max_capacity'] for item in max_capacity}
+
+    for item in occupancy:
+        item['max_capacity'] = capacity_map.get(item['purpose'], 0)
+        if resident_id:
             item['checked_in'] = is_checked_in(resident_id, item['purpose'])
 
     if resident_id:
@@ -333,6 +396,7 @@ def home():
         flat_search=flat_search,
         amenities=amenities,
         occupancy=occupancy,
+        capacity_map=capacity_map,
         logged_in_user=logged_in_user,
         logged_in_flat=logged_in_flat,
         recent_activity=activities,
@@ -344,8 +408,15 @@ def select_member():
     resident_id = session.get("resident_id")
     amenity_name = request.form.get("amenity_name")
     action = request.form.get("action")
+    print("Action:", action)
 
-    family_members = get_family_members(resident_id)
+    if action == "out":
+        family_members = get_active_members(resident_id, amenity_name)
+    else:
+        family_members = get_family_members(resident_id)
+
+    print(family_members)
+
 
     return render_template(
         "select_member.html",
@@ -360,8 +431,6 @@ def family_checkin():
     amenity_name = request.form.get("amenity_name")
     resident_id = session.get("resident_id")
     action = request.form.get("action")
-
-    print(f"Selected member: {selected_member}")
 
     resident = get_resident_details(resident_id)
     flat = resident["flat"]
@@ -455,6 +524,19 @@ def login():
         return redirect('/')
 
     return "Invalid Credentials!", 401
+
+@app.route('/profile')
+def profile():
+    resident_id = session.get('resident_id')
+
+    resident = get_profile_details(resident_id)
+    family_members = get_family_members(resident_id)
+
+    return render_template(
+        'profile.html',
+        resident=resident,
+        family_members=family_members
+    )
 
 
 @app.route('/pending-residents')
