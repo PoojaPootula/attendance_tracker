@@ -5,8 +5,7 @@
     <meta charset="UTF-8">
     <title>Ivy Apartments</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
-    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&display=swap"
-        rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&display=swap" rel="stylesheet">
 </head>
 
 <body>
@@ -14,20 +13,20 @@
     <div class="content">
         <div class="navbar">
             {% if logged_in_user %}
-                <div class="nav-left">
-                    <span>🏠{{ logged_in_flat }}</span>
-                </div>
+            <div class="nav-left">
+                <span>🏠{{ logged_in_flat }}</span>
+            </div>
             {% endif %}
-                <div class="nav-right">
-                    <a href="/">Home</a>
-                        {% if not logged_in_user %}
-                            <a href="/register">Register</a>
-                            <a href="/login">Login</a>
-                        {% else %}
-                            <span>👤{{ logged_in_user }}</span>
-                            <a href="/logout">Logout</a>
-                        {% endif %} 
-                </div>
+            <div class="nav-right">
+                <a href="/">Home</a>
+                {% if not logged_in_user %}
+                <a href="/register">Register</a>
+                <a href="/login">Login</a>
+                {% else %}
+                <span>👤{{ logged_in_user }}</span>
+                <a href="/logout">Logout</a>
+                {% endif %}
+            </div>
         </div>
         <div class="hero">
             <h1>🏢 Ivy Apartments</h1>
@@ -44,42 +43,55 @@
             <p>People enjoying the amenities right now!</p>
             <div class="occupancy-container">
                 {% for item in occupancy %}
-                    <div class="occupancy-card">
-                        <h1>{% if item.purpose == 'Gym' %}🏋</h1>
-                        <h2>{{ item.purpose }}</h2>
-                        <h3>{{ item.count }} </h3>
-                        <p>Working Out</p>
-                       {% elif item.purpose == 'Swimming Pool' %}🏊
-                       <h2>{{ item.purpose }}</h2>
-                        <h3>{{ item.count }} </h3>
-                        <p>Currently swimming</p>
-                        {% elif item.purpose == 'Table Tennies' %}🏓
-                        <h2>{{ item.purpose }}</h2>
-                        <h3>{{ item.count }} </h3>
-                        <p>Currently playing</p>
-                        {% elif item.purpose == 'Carroms' %}♟
-                        <h2>{{ item.purpose }}</h2>
-                        <h3>{{ item.count }} </h3>
-                        <p>Currently playing</p>
-                        {% endif %}
-                        {% if logged_in_user %}
-                        <form method="POST" action="/quick-checkin">
-                            <input type="hidden" name="amenity_name" value="{{ item.purpose }}">
-                            <input type="hidden" name="action"
-                                value="{% if item.checked_in %}out{% else %}in{% endif %}">
-                            <button type="submit" class="checkin-btn">
-                                {% if item.checked_in %}
-                                    Check Out
-                                {% else %}
-                                    Check In
-                                {% endif %}
-                            </button>  
-                        </form>
-                        {% endif %}
-                    </div>
+                <div class="occupancy-card">
+                    <h1>{% if item.purpose == 'Gym' %}🏋</h1>
+                    <h2>{{ item.purpose }}</h2>
+                    <h3>{{ item.count }} </h3>
+                    <p>Working Out</p>
+                    {% elif item.purpose == 'Swimming Pool' %}🏊
+                    <h2>{{ item.purpose }}</h2>
+                    <h3>{{ item.count }} </h3>
+                    <p>Currently swimming</p>
+                    {% elif item.purpose == 'Table Tennies' %}🏓
+                    <h2>{{ item.purpose }}</h2>
+                    <h3>{{ item.count }} </h3>
+                    <p>Currently playing</p>
+                    {% elif item.purpose == 'Carroms' %}♟
+                    <h2>{{ item.purpose }}</h2>
+                    <h3>{{ item.count }} </h3>
+                    <p>Currently playing</p>
+                    {% endif %}
+                    {% if logged_in_user %}
+                    <form method="POST" action="/select-member">
+                        <input type="hidden" name="amenity_name" value="{{ item.purpose }}">
+                        <input type="hidden" name="action" value="{% if item.checked_in %}out{% else %}in{% endif %}">
+                        <button type="submit" class="checkin-btn">
+                            {% if item.checked_in %}
+                            Check Out
+                            {% else %}
+                            Check In
+                            {% endif %}
+                        </button>
+                    </form>
+                    {% endif %}
+                </div>
                 {% endfor %}
             </div>
         </div>
+
+        {% if recent_activity %}
+        <div class="card">
+            <h3>Where did I spend my time?</h3>
+            <div class="occupancy-container">
+                {% for activity in recent_activity %}
+                <div class="occupancy-card">
+                    <strong>{{ activity.purpose }}</strong><br>
+                    {{ activity.date }}
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
 
         <!--<div class="card">
             <h3>🏡Find Your Flat</h3>

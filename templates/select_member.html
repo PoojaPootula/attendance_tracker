@@ -1,0 +1,19 @@
+<h2> Who is using this amenity? </h2>
+
+<form method="POST" action="/family-checkin">
+    <input type="hidden" name="amenity_name" value="{{ amenity_name }}">
+
+    <label>
+        <input type="radio" name="member" value="Me"> Me 
+    </label>
+
+    {% for member in family_members %}
+        <label>
+            <input type="radio" name="member" value="{{ member.member_name }}">
+            {{ member.member_name }}
+        </label>
+        <input type="hidden" name="action" value="{{ action }}">
+    {% endfor %}
+
+    <button> Continue </button>
+</form>

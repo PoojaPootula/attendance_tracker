@@ -260,10 +260,55 @@ def is_checked_in(resident_id, amenity_name):
 
     return result is not None
 
+def get_recent_activity(resident_id):
+
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+
+    cursor.execute("""
+        SELECT
+            purpose,
+            date,
+            in_time,
+            out_time
+        FROM attendance
+        WHERE member_id = %s
+        ORDER BY date DESC, in_time DESC
+        LIMIT 5
+    """,
+    (resident_id,))
+
+    activities = cursor.fetchall()
+
+    cursor.close()
+    conn.close()
+    return activities
+
+def get_family_members(resident_id):
+
+    conn = get_db_connection()
+
+    cursor = conn.cursor(dictionary=True)
+
+    cursor.execute("""
+        SELECT * FROM family_members
+        WHERE resident_id = %s
+        AND active = TRUE
+    """,
+    (resident_id,))
+
+    members = cursor.fetchall()
+
+    cursor.close()
+    conn.close()
+    return members
+
 @app.route('/')
 def home():
     months = get_last_n_months(n=12)
     residents = []
+    activities = []
+    family_members = []
     flat_search=""
     amenities = get_amenities()
     occupancy = get_current_occupancy()
@@ -275,6 +320,12 @@ def home():
         for item in occupancy:
             item['checked_in'] = is_checked_in(resident_id, item['purpose'])
 
+    if resident_id:
+        activities = get_recent_activity(resident_id)
+
+    if resident_id:
+        family_members = get_family_members(resident_id)
+
     return render_template(
         'home.html',
         months=months,
@@ -283,9 +334,53 @@ def home():
         amenities=amenities,
         occupancy=occupancy,
         logged_in_user=logged_in_user,
-        logged_in_flat=logged_in_flat
+        logged_in_flat=logged_in_flat,
+        recent_activity=activities,
+        family_members=family_members
     )
 
+@app.route('/select-member', methods=['POST'])
+def select_member():
+    resident_id = session.get("resident_id")
+    amenity_name = request.form.get("amenity_name")
+    action = request.form.get("action")
+
+    family_members = get_family_members(resident_id)
+
+    return render_template(
+        "select_member.html",
+        family_members=family_members,
+        amenity_name=amenity_name,
+        action=action
+    )
+
+@app.route('/family-checkin', methods=['POST'])
+def family_checkin():
+    selected_member = request.form.get("member")
+    amenity_name = request.form.get("amenity_name")
+    resident_id = session.get("resident_id")
+    action = request.form.get("action")
+
+    print(f"Selected member: {selected_member}")
+
+    resident = get_resident_details(resident_id)
+    flat = resident["flat"]
+    member_id = resident["resident_id"]
+    if selected_member == "Me":
+        name = resident["name"]
+    else:
+        name = selected_member
+
+    now = datetime.now()
+
+    if action == "in":
+        row = [name, flat, member_id, amenity_name, now.date(), now.time()]
+        write_to_sheet(row)
+    elif action == "out":
+        row = [now.time(), member_id, amenity_name]
+        update_out_time(row)
+
+    return redirect("/")
 
 @app.route('/register', methods=['GET', 'POST'])
 def register():

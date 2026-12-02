@@ -1,23 +1,49 @@
-<h2>Resident Registration</h2>
+<!DOCTYPE html>
+<html lang="en">
 
-<form method="POST">
+<head>
+    <meta charset="UTF-8">
+    <title>Ivy Apartments</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&display=swap" rel="stylesheet">
+</head>
 
-    <input type="text" name="name" placeholder="Full Name" required>
+<body>
+    <div class="auth-container">
 
-    <input type="text" name="flat" placeholder="Flat Number" required>
+        <div class="auth-card">
 
-    <input type="text" name="mobile" placeholder="Mobile Number" required>
+            <h1>avenly</h1>
 
-    <label>Password</label>
-    <input type="password" name="password" required>
+            <h2>Create Your Resident Account</h2>
 
-    <select name="resident_type">
-        <option value="Owner">Owner</option>
-        <option value="Tenant">Tenant</option>
-    </select>
+            <p>
+                Join your community and access amenities with ease.
+            </p>
+            <form method="POST">
 
-    <button type="submit">
-        Register
-    </button>
+                <input type="text" name="name" placeholder="Full Name" required>
 
-</form>
+                <input type="text" name="flat" placeholder="Flat Number" required>
+
+                <input type="text" name="mobile" placeholder="Mobile Number" required>
+
+                <input type="password" name="password" placeholder="Password" required>
+
+                <select name="resident_type">
+                    <option value="Owner">Owner</option>
+                    <option value="Tenant">Tenant</option>
+                </select>
+
+                <button type="submit" class="auth-btn">  Make Yourself at Home! </button>
+                <p> Already have an account?
+                    <a href="/login"> Come on in! </a>
+                </p>
+
+            </form>
+        </div>
+
+    </div>
+</body>
+
+</html>

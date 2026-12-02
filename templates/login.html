@@ -1,21 +1,29 @@
-<h2>Resident Login</h2>
+<!DOCTYPE html>
+<html lang="en">
 
-<form method="POST">
+<head>
+    <meta charset="UTF-8">
+    <title>Ivy Apartments</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&display=swap" rel="stylesheet">
+</head>
 
-    <input
-        type="text"
-        name="mobile"
-        placeholder="Mobile Number"
-        required>
+<body>
+    <div class="auth-container">
+        <div class="auth-card">
+            <h1>avenly</h1>
+            <h2>Login to start accessing your account</h2>
+            <form method="POST">
+                <input type="text" name="mobile" placeholder="Mobile Number" required>
+                <input type="password" name="password" placeholder="Password" required>
+                <button type="submit" class="auth-btn"> Let's get you Home! </button>
+                <p> New to society?
+                    <a href="/register"> Make Yourself at Home! </a>
+                </p>
 
-    <input
-        type="password"
-        name="password"
-        placeholder="Password"
-        required>
+            </form>
+        </div>
+    </div>
+</body>
 
-    <button type="submit">
-        Login
-    </button>
-
-</form>
+</html>
