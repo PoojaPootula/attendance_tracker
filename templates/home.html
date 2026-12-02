@@ -12,11 +12,10 @@
     <!-- Main content -->
     <div class="content">
         <div class="navbar">
-            {% if logged_in_user %}
             <div class="nav-left">
-                <span>🏠{{ logged_in_flat }}</span>
+                <a href="/">
+                    avenly</a>
             </div>
-            {% endif %}
             <div class="nav-right">
                 <a href="/">Home</a>
                 {% if not logged_in_user %}
@@ -24,7 +23,6 @@
                 <a href="/login">Login</a>
                 {% else %}
                 <a href="#" onclick="openProfile()">{{ logged_in_user }}</a>
-                <a href="/logout">Logout</a>
                 {% endif %}
             </div>
         </div>
@@ -59,8 +57,10 @@
                 <p> 👨‍👩‍👧‍👦{{ member.member_name }}: {{ member.relationship }}</p> 
 
                 {% endfor %}
+            <a href="/logout">Logout</a>
 
             </div>
+            
 
         </div>
 
@@ -98,6 +98,10 @@
                         {% elif item.purpose in ['Table Tennis', 'Carroms'] %}Currently playing
                         {% endif %}
                     </p>
+                    {% if item.count >= item.max_capacity %}
+                    <p class="full-message">
+                        This amenity is currently full. Please wait for someone to check out.</p>
+                    {% endif %}
                     {% if logged_in_user %}
                     <!-- Pass this card's amenity and check-in state to the shared modal. -->
                     <button type="button" class="checkin-btn" data-amenity="{{ item.purpose }}"
