@@ -28,3 +28,15 @@ SET @add_amenity_maintenance = IF(
 PREPARE amenity_maintenance_stmt FROM @add_amenity_maintenance;
 EXECUTE amenity_maintenance_stmt;
 DEALLOCATE PREPARE amenity_maintenance_stmt;
+
+-- Normalize legacy text values (including "0"/"false") before making the field boolean.
+UPDATE amenities
+SET maintenance_mode = CASE
+    WHEN LOWER(TRIM(COALESCE(CAST(maintenance_mode AS CHAR), '')))
+        IN ('1', 'true', 'yes', 'on', 'under', 'maint')
+    THEN 1
+    ELSE 0
+END;
+
+ALTER TABLE amenities
+    MODIFY COLUMN maintenance_mode BOOLEAN NOT NULL DEFAULT FALSE;

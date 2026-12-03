@@ -25,10 +25,15 @@ class PasswordValidationTests(unittest.TestCase):
     def test_registration_rejects_weak_password_before_database_write(self):
         app.config["TESTING"] = True
         with app.test_client() as client:
-            with patch("app.get_db_connection") as get_db_connection:
+            with patch("app.get_active_societies", return_value=[
+                {"society_id": 1, "society_name": "Ivy Apartments"},
+            ]), patch("app.get_active_flats", return_value=["A12/234"]), patch(
+                "app.get_db_connection"
+            ) as get_db_connection:
                 response = client.post("/register", data={
                     "name": "Pooja Pootula",
                     "flat": "A12/234",
+                    "society_id": "1",
                     "mobile": "9876543210",
                     "password": "Password123",
                     "resident_type": "Owner",
@@ -46,19 +51,26 @@ class PasswordValidationTests(unittest.TestCase):
         password = "P@ssword1234"
 
         with app.test_client() as client:
-            with patch("app.get_db_connection", return_value=connection):
+            with patch("app.get_active_societies", return_value=[
+                {"society_id": 2, "society_name": "Ivy Apartments"},
+            ]), patch("app.get_active_flats", return_value=["A12/234"]), patch(
+                "app.get_db_connection", return_value=connection
+            ):
                 response = client.post("/register", data={
                     "name": "Pooja Pootula",
                     "flat": "A12/234",
+                    "society_id": "2",
                     "mobile": "9876543210",
                     "password": password,
                     "resident_type": "Owner",
                 })
 
         stored_password = cursor.execute.call_args.args[1][4]
+        selected_society_id = cursor.execute.call_args.args[1][7]
         self.assertEqual(response.status_code, 200)
         self.assertNotEqual(stored_password, password)
         self.assertTrue(check_password_hash(stored_password, password))
+        self.assertEqual(selected_society_id, 2)
         self.assertLessEqual(len(stored_password), 255)
         connection.commit.assert_called_once()
 

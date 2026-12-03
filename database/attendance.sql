@@ -41,7 +41,7 @@ CREATE TABLE `amenities` (
 LOCK TABLES `amenities` WRITE;
 /*!40000 ALTER TABLE `amenities` DISABLE KEYS */;
 INSERT INTO `amenities` (`amenity_id`, `amenity_name`, `society_id`)
-VALUES (1,'GYM',1),(2,'Table Tennies',1),(3,'Carroms',1),(4,'Swimming Pool',1);
+VALUES (1,'Gym',1),(2,'Table Tennis',1),(3,'Carroms',1),(4,'Swimming Pool',1);
 /*!40000 ALTER TABLE `amenities` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -94,6 +94,8 @@ CREATE TABLE `residents` (
   `resident_type` varchar(20) DEFAULT NULL,
   `status` varchar(20) DEFAULT 'pending',
   `society_id` int DEFAULT NULL,
+  `is_admin` boolean NOT NULL DEFAULT FALSE,
+  `is_super_admin` boolean NOT NULL DEFAULT FALSE,
   PRIMARY KEY (`resident_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -149,6 +151,22 @@ LOCK TABLES `societies` WRITE;
 INSERT INTO `societies` VALUES (1,'Ivy Apartments','Pune','ACTIVE','2026-11-29 05:37:39');
 /*!40000 ALTER TABLE `societies` ENABLE KEYS */;
 UNLOCK TABLES;
+
+--
+-- Table structure for table `society_flats`
+--
+
+CREATE TABLE `society_flats` (
+  `flat_id` int NOT NULL AUTO_INCREMENT,
+  `society_id` int NOT NULL,
+  `flat_number` varchar(20) NOT NULL,
+  `is_active` boolean NOT NULL DEFAULT TRUE,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`flat_id`),
+  UNIQUE KEY `uq_society_flat` (`society_id`,`flat_number`),
+  CONSTRAINT `fk_society_flats_society`
+    FOREIGN KEY (`society_id`) REFERENCES `societies` (`society_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;

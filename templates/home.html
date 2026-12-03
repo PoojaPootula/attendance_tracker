@@ -16,7 +16,7 @@
     <div class="content">
         <div class="navbar">
             <div class="nav-left">
-                <a href="/">avenly</a>
+                <a class="nav-brand" href="/">avenly</a>
             </div>
             <div class="nav-right">
                 <a href="/">Home</a>
@@ -224,18 +224,71 @@
 
         </div>
 
-        {% if recent_activity %}
-        <div class="card">
-            <h3>Where did I spend my time?</h3>
-            <div class="occupancy-container">
-                {% for activity in recent_activity %}
-                <div class="occupancy-card">
-                    <strong>{{ activity.purpose }}</strong><br>
-                    {{ activity.date }}
+        {% if family_activity_insights and (family_activity_insights.visits_30_days or family_activity_insights.latest_visit) %}
+        <section class="card family-insights">
+            <div class="family-insights-heading">
+                <div>
+                    <h3>Family's amenity insights</h3>
+                    <p>Helpful highlights from the last 7 and 30 days</p>
                 </div>
-                {% endfor %}
             </div>
-        </div>
+            <div class="family-insights-grid">
+                <article class="family-insight-card">
+                    <span class="family-insight-label">Visits · last 7 days</span>
+                    <strong class="family-insight-value">{{ family_activity_insights.visits_this_week }}</strong>
+                    <span class="family-insight-detail">across your household</span>
+                </article>
+                <article class="family-insight-card">
+                    <span class="family-insight-label">Time spent · last 7 days</span>
+                    <strong class="family-insight-value">
+                        {% set weekly_minutes = family_activity_insights.minutes_this_week %}
+                        {% if weekly_minutes >= 60 %}
+                        {{ weekly_minutes // 60 }}h{% if weekly_minutes % 60 %} {{ weekly_minutes % 60 }}m{% endif %}
+                        {% else %}
+                        {{ weekly_minutes }}m
+                        {% endif %}
+                    </strong>
+                    <span class="family-insight-detail">at community amenities</span>
+                </article>
+                <article class="family-insight-card">
+                    <span class="family-insight-label">Most visited · last 30 days</span>
+                    <strong class="family-insight-value">
+                        {{ family_activity_insights.popular_amenity.name if family_activity_insights.popular_amenity else "No visits yet" }}
+                    </strong>
+                    {% if family_activity_insights.popular_amenity %}
+                    <span class="family-insight-detail">
+                        {{ family_activity_insights.popular_amenity.visits }} visits
+                    </span>
+                    {% endif %}
+                </article>
+                <article class="family-insight-card">
+                    <span class="family-insight-label">Most active · last 30 days</span>
+                    <strong class="family-insight-value">
+                        {{ family_activity_insights.most_active_member.name if family_activity_insights.most_active_member else "No visits yet" }}
+                    </strong>
+                    {% if family_activity_insights.most_active_member %}
+                    <span class="family-insight-detail">
+                        {{ family_activity_insights.most_active_member.visits }} visits
+                    </span>
+                    {% endif %}
+                </article>
+            </div>
+            {% if family_activity_insights.latest_visit %}
+            <div class="family-latest-visit">
+                <span>Latest visit</span>
+                <p>
+                    <strong>{{ family_activity_insights.latest_visit.name or "Resident" }}</strong>
+                    visited
+                    <strong>{{ family_activity_insights.latest_visit.purpose or "an amenity" }}</strong>
+                    <span class="family-latest-visit-time">
+                        {{ family_activity_insights.latest_visit.date }} ·
+                        {{ family_activity_insights.latest_visit.in_time }} -
+                        {{ family_activity_insights.latest_visit.out_time or "Still checked in" }}
+                    </span>
+                </p>
+            </div>
+            {% endif %}
+        </section>
         {% endif %}
 
         <!--<div class="card">

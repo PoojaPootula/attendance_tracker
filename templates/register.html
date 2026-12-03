@@ -33,8 +33,39 @@
                 <input type="text" name="name" placeholder="Full Name" maxlength="100"
                     value="{{ name or '' }}" autocomplete="name" required>
 
-                <input type="text" name="flat" placeholder="Flat Number" maxlength="20"
-                    value="{{ flat or '' }}" required>
+                <select id="society-id" name="society_id"
+                    data-flats-url="{{ url_for('society_flats', society_id=0) }}"
+                    aria-label="Society" required>
+                    <option value="">Select your society</option>
+                    {% for society in societies %}
+                    <option value="{{ society.society_id }}"
+                        {% if selected_society_id|string == society.society_id|string %}selected{% endif %}>
+                        {{ society.society_name }}{% if society.city %} — {{ society.city }}{% endif %}
+                    </option>
+                    {% endfor %}
+                    <option value="not-listed"
+                        {% if selected_society_id == 'not-listed' %}selected{% endif %}>
+                        My society isn't listed
+                    </option>
+                </select>
+
+                <select id="flat-number" name="flat" aria-label="Flat number"
+                    {% if not flats %}disabled{% endif %} required>
+                    <option value="">Select your flat</option>
+                    {% for flat_option in flats %}
+                    <option value="{{ flat_option }}"
+                        {% if flat == flat_option %}selected{% endif %}>
+                        {{ flat_option }}
+                    </option>
+                    {% endfor %}
+                </select>
+                <p id="flat-help" class="password-hint">
+                    {% if society_id and not flats %}
+                    No flats are listed for this society yet. Please contact its administrator.
+                    {% else %}
+                    Choose your society first to see its available flats.
+                    {% endif %}
+                </p>
 
                 <input type="tel" name="mobile" placeholder="Mobile Number" inputmode="numeric"
                     pattern="[0-9]{7,15}" maxlength="15" value="{{ mobile or '' }}"
@@ -60,6 +91,36 @@
                 </p>
 
             </form>
+
+            {% if society_request_sent %}
+            <p class="flash-message flash-success" role="status">
+                Your society request has been emailed to the super admin.
+            </p>
+            {% endif %}
+            {% if society_request_errors %}
+            <ul class="form-errors" role="alert">
+                {% for error in society_request_errors %}
+                <li>{{ error }}</li>
+                {% endfor %}
+            </ul>
+            {% endif %}
+
+            <details id="society-request" class="society-request"
+                {% if society_request_errors or selected_society_id == 'not-listed' %}open{% endif %}>
+                <summary>Can't find your society? Request it</summary>
+                <form method="POST" action="{{ url_for('request_society') }}">
+                    {% set request_values = society_request_values or {} %}
+                    <input type="text" name="society_name" placeholder="Society name"
+                        maxlength="100" value="{{ request_values.get('society_name', '') }}" required>
+                    <input type="text" name="city" placeholder="City (optional)"
+                        maxlength="100" value="{{ request_values.get('city', '') }}">
+                    <input type="text" name="requester_name" placeholder="Your name"
+                        maxlength="100" value="{{ request_values.get('requester_name', '') }}" required>
+                    <input type="email" name="requester_email" placeholder="Your contact email"
+                        maxlength="254" value="{{ request_values.get('requester_email', '') }}" required>
+                    <button type="submit" class="auth-btn">Email request to super admin</button>
+                </form>
+            </details>
         </div>
 
     </div>
@@ -90,6 +151,51 @@
             } else {
                 passwordStrength.textContent = "Good";
                 passwordStrength.dataset.strength = "good";
+            }
+        });
+
+        const societySelect = document.getElementById("society-id");
+        const flatSelect = document.getElementById("flat-number");
+        const flatHelp = document.getElementById("flat-help");
+        const societyRequest = document.getElementById("society-request");
+
+        societySelect.addEventListener("change", async () => {
+            const societyId = societySelect.value;
+            flatSelect.innerHTML = '<option value="">Select your flat</option>';
+            flatSelect.disabled = true;
+
+            if (societyId === "not-listed") {
+                societyRequest.open = true;
+                flatHelp.textContent = "Request your society before registering.";
+                return;
+            }
+            if (!societyId) {
+                flatHelp.textContent = "Choose your society first to see its available flats.";
+                return;
+            }
+
+            try {
+                const endpoint = societySelect.dataset.flatsUrl.replace(
+                    "/0/flats",
+                    `/${societyId}/flats`
+                );
+                const response = await fetch(endpoint);
+                if (!response.ok) {
+                    throw new Error("Could not load flats.");
+                }
+                const flats = await response.json();
+                for (const flat of flats) {
+                    const option = document.createElement("option");
+                    option.value = flat;
+                    option.textContent = flat;
+                    flatSelect.appendChild(option);
+                }
+                flatSelect.disabled = flats.length === 0;
+                flatHelp.textContent = flats.length
+                    ? "Select the flat assigned to you."
+                    : "No flats are listed for this society yet. Please contact its administrator.";
+            } catch (error) {
+                flatHelp.textContent = "Unable to load flats. Please try selecting the society again.";
             }
         });
     </script>

@@ -1,12 +1,14 @@
-from flask import Flask, request, render_template, redirect, session, url_for, flash
+from flask import Flask, jsonify, request, render_template, redirect, session, url_for, flash
 from openpyxl import Workbook, load_workbook
 from datetime import datetime
 from dateutil.relativedelta import relativedelta
 from dotenv import load_dotenv
 from werkzeug.security import check_password_hash, generate_password_hash
+from email.message import EmailMessage
 import hmac
 import os
 import re
+import smtplib
 import mysql.connector
 import uuid
 
@@ -14,6 +16,7 @@ load_dotenv()
 
 app = Flask(__name__)
 app.secret_key = os.getenv("SECRET_KEY")
+SUPER_ADMIN_EMAIL = os.getenv("SUPER_ADMIN_EMAIL").strip()
 
 def get_db_connection():
     return mysql.connector.connect(
@@ -25,6 +28,102 @@ def get_db_connection():
         #ssl_ca='DigiCertGlobalRootCA.crt.pem'
     )
 
+def get_active_societies():
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    cursor.execute("""
+        SELECT society_id, society_name, city
+        FROM societies
+        WHERE UPPER(status) = 'ACTIVE'
+        ORDER BY society_name
+    """)
+    societies = cursor.fetchall()
+    cursor.close()
+    conn.close()
+    return societies
+
+def get_active_flats(society_id):
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    cursor.execute("""
+        SELECT flat_number
+        FROM society_flats
+        WHERE society_id = %s AND is_active = TRUE
+        ORDER BY flat_number
+    """, (society_id,))
+    flats = cursor.fetchall()
+    cursor.close()
+    conn.close()
+    return [flat["flat_number"] for flat in flats]
+
+def get_society_management_data():
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    cursor.execute("""
+        SELECT society_id, society_name, city
+        FROM societies
+        WHERE UPPER(status) = 'ACTIVE'
+        ORDER BY society_name
+    """)
+    societies = cursor.fetchall()
+    cursor.execute("""
+        SELECT society_id, flat_number
+        FROM society_flats
+        WHERE is_active = TRUE
+        ORDER BY society_id, flat_number
+    """)
+    flats = cursor.fetchall()
+    cursor.close()
+    conn.close()
+
+    flats_by_society = {}
+    for flat in flats:
+        flats_by_society.setdefault(flat["society_id"], []).append(
+            flat["flat_number"]
+        )
+    for society in societies:
+        society["flats"] = flats_by_society.get(society["society_id"], [])
+    return societies
+
+def send_society_request(society_name, city, requester_name, requester_email):
+    smtp_host = os.getenv("SMTP_HOST", "").strip()
+    smtp_username = os.getenv("SMTP_USERNAME", "").strip()
+    smtp_password = os.getenv("SMTP_PASSWORD", "")
+    sender = os.getenv("SMTP_FROM_EMAIL", smtp_username).strip()
+    smtp_port = int(os.getenv("SMTP_PORT", "587"))
+    use_tls = os.getenv("SMTP_USE_TLS", "true").strip().lower() in {
+        "1", "true", "yes", "on"
+    }
+
+    if not SUPER_ADMIN_EMAIL or not re.fullmatch(
+        r"[^@\s]+@[^@\s]+\.[^@\s]+",
+        SUPER_ADMIN_EMAIL,
+    ):
+        raise RuntimeError("Configure a valid SUPER_ADMIN_EMAIL address.")
+    if not smtp_host or not sender:
+        raise RuntimeError("SMTP_HOST and SMTP_FROM_EMAIL must be configured.")
+    if bool(smtp_username) != bool(smtp_password):
+        raise RuntimeError("Configure both SMTP_USERNAME and SMTP_PASSWORD.")
+
+    message = EmailMessage()
+    message["Subject"] = "Society registration request"
+    message["From"] = sender
+    message["To"] = SUPER_ADMIN_EMAIL
+    message["Reply-To"] = requester_email
+    message.set_content(
+        "A resident has requested to add a society.\n\n"
+        f"Society: {society_name}\n"
+        f"City: {city or 'Not provided'}\n"
+        f"Requester: {requester_name}\n"
+        f"Reply to: {requester_email}\n"
+    )
+
+    with smtplib.SMTP(smtp_host, smtp_port, timeout=10) as smtp:
+        if use_tls:
+            smtp.starttls()
+        if smtp_username:
+            smtp.login(smtp_username, smtp_password)
+        smtp.send_message(message)
 
 def get_last_n_months(n):
     today = datetime.today().replace(day=1)
@@ -79,7 +178,7 @@ def authenticate_user(mobile, password):
 
     try:
         cursor.execute("""
-            SELECT resident_id, name, flat, password, is_admin
+            SELECT resident_id, name, flat, password, is_admin, is_super_admin
             FROM residents
             WHERE mobile = %s AND status = 'approved'
         """, (mobile,))
@@ -164,6 +263,18 @@ def get_profile_details(resident_id):
 
     return resident
 
+def maintenance_mode_enabled(value):
+    if isinstance(value, str):
+        return value.strip().casefold() in {
+            "1",
+            "true",
+            "yes",
+            "on",
+            "under",
+            "maint",
+        }
+    return bool(value)
+
 def get_current_occupancy():
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
@@ -188,6 +299,10 @@ def get_current_occupancy():
     """)
 
     occupancy = cursor.fetchall()
+    for amenity in occupancy:
+        amenity["maintenance_mode"] = maintenance_mode_enabled(
+            amenity["maintenance_mode"]
+        )
 
     cursor.close()
     conn.close()
@@ -584,14 +699,14 @@ def write_to_sheet(row_data):
     conn.close()
 
 
-def update_out_time(row_data):
+def update_out_time(out_time, member_id, purpose, name):
     conn = get_db_connection()
     cursor = conn.cursor()
 
     cursor.execute("""
         UPDATE attendance SET out_time = %s
-        WHERE member_id = %s AND purpose = %s AND out_time IS NULL
-        """, row_data)
+        WHERE member_id = %s AND purpose = %s AND name = %s AND out_time IS NULL
+        """, (out_time, member_id, purpose, name))
     print("Rows updated:", cursor.rowcount)
     
     conn.commit()  
@@ -631,29 +746,109 @@ def is_checked_in(resident_id, amenity_name):
 
     return result is not None
 
-def get_recent_activity(resident_id):
-
+def get_family_activity_insights(resident_id):
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
 
     cursor.execute("""
         SELECT
+            name,
             purpose,
-            date,
-            in_time,
-            out_time
+            COUNT(*) AS visits_30_days,
+            SUM(
+                CASE
+                    WHEN `date` >= DATE_SUB(CURDATE(), INTERVAL 6 DAY) THEN 1
+                    ELSE 0
+                END
+            ) AS visits_this_week,
+            SUM(
+                CASE
+                    WHEN `date` >= DATE_SUB(CURDATE(), INTERVAL 6 DAY) THEN
+                        GREATEST(
+                            0,
+                            CASE
+                                WHEN out_time IS NULL THEN TIMESTAMPDIFF(
+                                    MINUTE,
+                                    TIMESTAMP(`date`, in_time),
+                                    CURRENT_TIMESTAMP
+                                )
+                                WHEN out_time < in_time THEN TIMESTAMPDIFF(
+                                    MINUTE,
+                                    TIMESTAMP(`date`, in_time),
+                                    TIMESTAMP(
+                                        DATE_ADD(`date`, INTERVAL 1 DAY),
+                                        out_time
+                                    )
+                                )
+                                ELSE TIMESTAMPDIFF(
+                                    MINUTE,
+                                    TIMESTAMP(`date`, in_time),
+                                    TIMESTAMP(`date`, out_time)
+                                )
+                            END
+                        )
+                    ELSE 0
+                END
+            ) AS minutes_this_week
         FROM attendance
         WHERE member_id = %s
-        ORDER BY date DESC, in_time DESC
-        LIMIT 5
+            AND `date` >= DATE_SUB(CURDATE(), INTERVAL 29 DAY)
+        GROUP BY name, purpose
     """,
     (resident_id,))
 
-    activities = cursor.fetchall()
+    usage_rows = cursor.fetchall()
+
+    cursor.execute("""
+        SELECT name, purpose, date, in_time, out_time
+        FROM attendance
+        WHERE member_id = %s
+        ORDER BY `date` DESC, in_time DESC
+        LIMIT 1
+    """, (resident_id,))
+    latest_visit = cursor.fetchone()
+
+    member_visits = {}
+    amenity_visits = {}
+    visits_this_week = 0
+    minutes_this_week = 0
+    visits_30_days = 0
+    for row in usage_rows:
+        member_name = row["name"] or "Resident"
+        amenity_name = row["purpose"] or "Amenity"
+        visit_count = int(row["visits_30_days"] or 0)
+        member_visits[member_name] = member_visits.get(member_name, 0) + visit_count
+        amenity_visits[amenity_name] = amenity_visits.get(amenity_name, 0) + visit_count
+        visits_30_days += visit_count
+        visits_this_week += int(row["visits_this_week"] or 0)
+        minutes_this_week += int(row["minutes_this_week"] or 0)
+
+    most_active_member = None
+    if member_visits:
+        name, visit_count = sorted(
+            member_visits.items(),
+            key=lambda item: (-item[1], item[0]),
+        )[0]
+        most_active_member = {"name": name, "visits": visit_count}
+
+    popular_amenity = None
+    if amenity_visits:
+        name, visit_count = sorted(
+            amenity_visits.items(),
+            key=lambda item: (-item[1], item[0]),
+        )[0]
+        popular_amenity = {"name": name, "visits": visit_count}
 
     cursor.close()
     conn.close()
-    return activities
+    return {
+        "visits_this_week": visits_this_week,
+        "minutes_this_week": minutes_this_week,
+        "visits_30_days": visits_30_days,
+        "most_active_member": most_active_member,
+        "popular_amenity": popular_amenity,
+        "latest_visit": latest_visit,
+    }
 
 def get_family_members(resident_id):
 
@@ -704,7 +899,7 @@ def get_active_members(
 def home():
     months = get_last_n_months(n=12)
     residents = []
-    activities = []
+    family_activity_insights = None
     family_members = []
     flat_search=""
     amenities = get_amenities()
@@ -719,7 +914,7 @@ def home():
             item['checked_in'] = is_checked_in(resident_id, item['purpose'])
 
     if resident_id:
-        activities = get_recent_activity(resident_id)
+        family_activity_insights = get_family_activity_insights(resident_id)
 
     if resident_id:
         family_members = get_family_members(resident_id)
@@ -733,7 +928,7 @@ def home():
         occupancy=occupancy,
         logged_in_user=logged_in_user,
         logged_in_flat=logged_in_flat,
-        recent_activity=activities,
+        family_activity_insights=family_activity_insights,
         family_members=family_members,
         announcement=announcement
     )
@@ -790,32 +985,68 @@ def family_checkin():
         row = [name, flat, member_id, amenity_name, now.date(), now.time()]
         write_to_sheet(row)
     elif action == "out":
-        row = [now.time(), member_id, amenity_name]
-        update_out_time(row)
+        update_out_time(now.time(), member_id, amenity_name, name)
 
     return redirect("/")
 
+@app.route('/societies/<int:society_id>/flats')
+def society_flats(society_id):
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    cursor.execute("""
+        SELECT f.flat_number
+        FROM societies s
+        JOIN society_flats f ON f.society_id = s.society_id
+        WHERE s.society_id = %s
+            AND UPPER(s.status) = 'ACTIVE'
+            AND f.is_active = TRUE
+        ORDER BY f.flat_number
+    """, (society_id,))
+    flats = [row["flat_number"] for row in cursor.fetchall()]
+    cursor.close()
+    conn.close()
+    return jsonify(flats)
+
 @app.route('/register', methods=['GET', 'POST'])
 def register():
+    societies = get_active_societies()
     if request.method == "GET":
-        return render_template("register.html")
+        return render_template(
+            "register.html",
+            societies=societies,
+            flats=[],
+        )
 
     name = request.form.get("name", "").strip()
     flat = request.form.get("flat", "").strip()
+    society_id_value = request.form.get("society_id", "").strip()
+    selected_society_id = society_id_value
     mobile = request.form.get("mobile", "").strip()
     password = request.form.get("password")
     resident_type = request.form.get("resident_type", "").strip()
     errors = []
+    society_id = None
+    flats = []
 
     if not name:
         errors.append("Enter your full name.")
     elif len(name) > 100:
         errors.append("Your name must be 100 characters or fewer.")
 
-    if not flat:
-        errors.append("Enter your flat number.")
-    elif len(flat) > 20:
-        errors.append("Your flat number must be 20 characters or fewer.")
+    try:
+        society_id = int(society_id_value)
+    except ValueError:
+        errors.append("Choose a society from the list.")
+
+    active_society_ids = {society["society_id"] for society in societies}
+    if society_id is not None and society_id not in active_society_ids:
+        errors.append("Choose an active society from the list.")
+        society_id = None
+
+    if society_id is not None:
+        flats = get_active_flats(society_id)
+        if flat not in flats:
+            errors.append("Choose a flat from the list for your society.")
 
     if not re.fullmatch(r"[0-9]{7,15}", mobile):
         errors.append("Enter a mobile number with 7 to 15 digits.")
@@ -834,8 +1065,12 @@ def register():
         return render_template(
             "register.html",
             errors=errors,
+            societies=societies,
+            flats=flats,
             name=name,
             flat=flat,
+            society_id=society_id,
+            selected_society_id=selected_society_id,
             mobile=mobile,
             resident_type=resident_type,
         ), 400
@@ -871,7 +1106,7 @@ def register():
         password_hash,
         resident_type,
         "pending",
-        1
+        society_id
     ))
 
     conn.commit()
@@ -880,6 +1115,68 @@ def register():
     conn.close()
 
     return render_template("register_success.html", name=name)
+
+@app.route('/request-society', methods=['POST'])
+def request_society():
+    society_name = request.form.get("society_name", "").strip()
+    city = request.form.get("city", "").strip()
+    requester_name = request.form.get("requester_name", "").strip()
+    requester_email = request.form.get("requester_email", "").strip()
+    errors = []
+
+    if not society_name:
+        errors.append("Enter the society name.")
+    elif len(society_name) > 100:
+        errors.append("Society name must be 100 characters or fewer.")
+    if len(city) > 100:
+        errors.append("City must be 100 characters or fewer.")
+    if not requester_name:
+        errors.append("Enter your name.")
+    elif len(requester_name) > 100:
+        errors.append("Your name must be 100 characters or fewer.")
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", requester_email):
+        errors.append("Enter a valid contact email address.")
+
+    request_values = {
+        "society_name": society_name,
+        "city": city,
+        "requester_name": requester_name,
+        "requester_email": requester_email,
+    }
+    if errors:
+        return render_template(
+            "register.html",
+            societies=get_active_societies(),
+            flats=[],
+            society_request_errors=errors,
+            society_request_values=request_values,
+        ), 400
+
+    try:
+        send_society_request(
+            society_name,
+            city,
+            requester_name,
+            requester_email,
+        )
+    except (OSError, RuntimeError, ValueError, smtplib.SMTPException):
+        app.logger.exception("Could not send society registration request.")
+        return render_template(
+            "register.html",
+            societies=get_active_societies(),
+            flats=[],
+            society_request_errors=[
+                "We couldn't send your request right now. Please try again later."
+            ],
+            society_request_values=request_values,
+        ), 503
+
+    return render_template(
+        "register.html",
+        societies=get_active_societies(),
+        flats=[],
+        society_request_sent=True,
+    )
 
 @app.route('/login', methods=['GET', 'POST'])
 def login():
@@ -896,7 +1193,10 @@ def login():
         session['resident_id'] = user['resident_id']
         session['name'] = user['name']
         session['flat'] = user['flat']
-        session["is_admin"] = user["is_admin"]
+        session["is_super_admin"] = bool(user.get("is_super_admin", False))
+        session["is_admin"] = bool(
+            user.get("is_admin", False) or session["is_super_admin"]
+        )
 
         return redirect('/')
 
@@ -957,6 +1257,11 @@ def admin():
     )
     if attendance_dashboard["amenity_error"]:
         attendance_filter_errors.append(attendance_dashboard["amenity_error"])
+    society_management = (
+        get_society_management_data()
+        if session.get("is_super_admin")
+        else []
+    )
 
     return render_template(
         'admin.html',
@@ -965,10 +1270,94 @@ def admin():
         announcement=announcement,
         amenity_settings=amenity_settings,
         attendance_dashboard=attendance_dashboard,
+        society_management=society_management,
         attendance_filter_error=" ".join(attendance_filter_errors),
         announcement_title_value=announcement["title"] if announcement else "",
         announcement_message_value=announcement["message"] if announcement else ""
     )
+
+@app.route('/admin/societies', methods=['POST'])
+def add_society():
+    if not session.get("is_super_admin"):
+        return redirect('/')
+
+    society_name = request.form.get("society_name", "").strip()
+    city = request.form.get("city", "").strip()
+    if not society_name or len(society_name) > 100 or len(city) > 100:
+        flash("Enter a society name (up to 100 characters) and a valid city.", "error")
+        return redirect(url_for('admin') + '#societies-section')
+
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT society_id
+        FROM societies
+        WHERE LOWER(TRIM(society_name)) = LOWER(%s)
+            AND UPPER(status) = 'ACTIVE'
+        LIMIT 1
+    """, (society_name,))
+    existing_society = cursor.fetchone()
+    if existing_society:
+        cursor.close()
+        conn.close()
+        flash("That society is already in the list.", "error")
+        return redirect(url_for('admin') + '#societies-section')
+
+    cursor.execute("""
+        INSERT INTO societies (society_name, city, status)
+        VALUES (%s, %s, 'ACTIVE')
+    """, (society_name, city or None))
+    conn.commit()
+    cursor.close()
+    conn.close()
+    flash("Society added. Add its flats before residents register.", "success")
+    return redirect(url_for('admin') + '#societies-section')
+
+@app.route('/admin/societies/<int:society_id>/flats', methods=['POST'])
+def add_society_flat(society_id):
+    if not session.get("is_super_admin"):
+        return redirect('/')
+
+    flat_number = request.form.get("flat_number", "").strip()
+    if not flat_number or len(flat_number) > 20:
+        flash("Enter a flat number with up to 20 characters.", "error")
+        return redirect(url_for('admin') + '#societies-section')
+
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT society_id
+        FROM societies
+        WHERE society_id = %s AND UPPER(status) = 'ACTIVE'
+        LIMIT 1
+    """, (society_id,))
+    if cursor.fetchone() is None:
+        cursor.close()
+        conn.close()
+        flash("The selected society could not be found.", "error")
+        return redirect(url_for('admin') + '#societies-section')
+
+    cursor.execute("""
+        SELECT flat_id
+        FROM society_flats
+        WHERE society_id = %s AND LOWER(flat_number) = LOWER(%s)
+        LIMIT 1
+    """, (society_id, flat_number))
+    if cursor.fetchone():
+        cursor.close()
+        conn.close()
+        flash("That flat is already listed for this society.", "error")
+        return redirect(url_for('admin') + '#societies-section')
+
+    cursor.execute("""
+        INSERT INTO society_flats (society_id, flat_number)
+        VALUES (%s, %s)
+    """, (society_id, flat_number))
+    conn.commit()
+    cursor.close()
+    conn.close()
+    flash("Flat added.", "success")
+    return redirect(url_for('admin') + '#societies-section')
 
 @app.route('/admin/amenities/<int:amenity_id>', methods=['POST'])
 def save_amenity_settings(amenity_id):
@@ -1130,8 +1519,7 @@ def get_details():
             return redirect("/")
 
         elif action == "out":
-            row = [time, name, flat, member_id, purpose, date]
-            update_out_time(row)
+            update_out_time(time, member_id, purpose, name)
             return redirect("/")
 
     query = request.args.get("query")
@@ -1180,8 +1568,7 @@ def quick_checkin():
         write_to_sheet(row)
     elif action == "out":
         now = datetime.now()
-        row = [now.time(), member_id, purpose]
-        update_out_time(row)
+        update_out_time(now.time(), member_id, purpose, name)
 
     return redirect('/')
 

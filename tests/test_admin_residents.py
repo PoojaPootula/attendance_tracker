@@ -51,6 +51,7 @@ class AdminResidentsRouteTests(unittest.TestCase):
     def test_admin_residents_routes_render_pending_residents(self):
         with self.client.session_transaction() as session:
             session["is_admin"] = True
+            session["is_super_admin"] = True
 
         pending = [{
             "resident_id": "RESIDENT1",
@@ -114,6 +115,12 @@ class AdminResidentsRouteTests(unittest.TestCase):
             "maintenance_mode": False,
             "count": 4,
         }]
+        society_management = [{
+            "society_id": 1,
+            "society_name": "Ivy Apartments",
+            "city": "Pune",
+            "flats": ["A-602"],
+        }]
         with patch("app.get_pending_residents", return_value=pending), patch(
             "app.get_admin_analytics",
             return_value=analytics,
@@ -123,9 +130,15 @@ class AdminResidentsRouteTests(unittest.TestCase):
         ), patch(
             "app.get_current_occupancy",
             return_value=amenity_settings,
+        ), patch(
+            "app.get_society_management_data",
+            return_value=society_management,
         ):
             admin_page = self.client.get("/admin")
             self.assertEqual(admin_page.status_code, 200)
+            admin_brand_position = admin_page.data.index(b'class="admin-brand"')
+            admin_home_position = admin_page.data.index(b'class="admin-home-link"')
+            self.assertLess(admin_brand_position, admin_home_position)
             self.assertIn(b'href="#residents-section"', admin_page.data)
             self.assertIn(b'href="#attendance-section"', admin_page.data)
             self.assertIn(b"Resident One", admin_page.data)
@@ -145,6 +158,8 @@ class AdminResidentsRouteTests(unittest.TestCase):
             self.assertIn(b"Capacity Management", admin_page.data)
             self.assertIn(b"Maintenance Mode", admin_page.data)
             self.assertIn(b"Current Occupancy Snapshot", admin_page.data)
+            self.assertIn(b"Societies &amp; Flats", admin_page.data)
+            self.assertIn(b"A-602", admin_page.data)
 
             for path in ("/admin/residents", "/pending-residents"):
                 response = self.client.get(path)

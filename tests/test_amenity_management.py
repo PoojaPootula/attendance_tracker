@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from app import app, get_amenity_checkin_error
+from app import app, get_amenity_checkin_error, maintenance_mode_enabled
 
 
 class AmenityManagementTests(unittest.TestCase):
@@ -28,6 +28,21 @@ class AmenityManagementTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertTrue(response.location.endswith("/admin#amenities-section"))
         update_settings.assert_called_once_with(2, 24, True)
+
+    def test_unchecked_maintenance_checkbox_saves_false(self):
+        self.sign_in_as_admin()
+
+        with patch(
+            "app.get_amenity_details",
+            return_value={"amenity_id": 2, "max_capacity": 24},
+        ), patch("app.update_amenity_settings") as update_settings:
+            response = self.client.post(
+                "/admin/amenities/2",
+                data={"max_capacity": "24"},
+            )
+
+        self.assertEqual(response.status_code, 302)
+        update_settings.assert_called_once_with(2, 24, False)
 
     def test_invalid_capacity_does_not_update_amenity(self):
         self.sign_in_as_admin()
@@ -179,6 +194,13 @@ class AmenityManagementTests(unittest.TestCase):
 
         self.assertIn("Capacity is not configured", error)
 
+    def test_legacy_text_maintenance_values_are_normalized(self):
+        self.assertFalse(maintenance_mode_enabled("0"))
+        self.assertFalse(maintenance_mode_enabled("false"))
+        self.assertFalse(maintenance_mode_enabled(None))
+        self.assertTrue(maintenance_mode_enabled("1"))
+        self.assertTrue(maintenance_mode_enabled("Under"))
+
     def test_resident_dashboard_disables_pool_checkin_during_maintenance(self):
         with self.client.session_transaction() as session:
             session["resident_id"] = "RESIDENT1"
@@ -196,7 +218,7 @@ class AmenityManagementTests(unittest.TestCase):
             "app.get_current_occupancy",
             return_value=occupancy,
         ), patch("app.get_current_announcement", return_value=None), patch(
-            "app.get_recent_activity", return_value=[]
+            "app.get_family_activity_insights", return_value={}
         ), patch("app.get_family_members", return_value=[]), patch(
             "app.is_checked_in", return_value=False
         ):
