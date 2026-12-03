@@ -1,0 +1,21 @@
+{
+  "name": "Avenly",
+  "short_name": "Avenly",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f5f1eb",
+  "theme_color": "#567a5c",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/static/images/avenly-icon.jpeg",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/static/images/avenly-icon.jpeg",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
