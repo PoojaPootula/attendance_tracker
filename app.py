@@ -501,7 +501,7 @@ def family_checkin():
     member_id = resident["resident_id"]
 
     print(request.form)
-    
+
     if selected_member == "Me":
         name = resident["name"]
     else:
@@ -758,4 +758,4 @@ def logout():
     return redirect('/')
 
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=5000, debug=True) 
+    app.run(host='0.0.0.0', port=int(os.environ.get("PORT", 5000)), debug=True) 
