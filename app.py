@@ -499,6 +499,9 @@ def family_checkin():
     resident = get_resident_details(resident_id)
     flat = resident["flat"]
     member_id = resident["resident_id"]
+
+    print(request.form)
+    
     if selected_member == "Me":
         name = resident["name"]
     else:

@@ -298,11 +298,25 @@
     </div>
 </body>
 <script>
-function openModal(){
+function openModal(button){
 
-    document
-        .getElementById('memberModal')
-        .style.display = "block";
+    document.getElementById(
+        'selectedAmenity'
+    ).value = button.dataset.amenity;
+
+    document.getElementById(
+        'selectedAction'
+    ).value = button.dataset.action;
+
+    document.getElementById(
+        'memberModal'
+    ).style.display = "block";
+}
+function closeModal(){
+
+    document.getElementById(
+        'memberModal'
+    ).style.display = "none";
 }
 
 function openProfile(){
