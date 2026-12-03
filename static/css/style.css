@@ -37,6 +37,11 @@ button {
     color: white;
     cursor: pointer;
 }
+button:disabled {
+    background: #a7ada7;
+    cursor: not-allowed;
+    opacity: 0.8;
+}
 .occupancy-container {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
@@ -117,6 +122,121 @@ button {
     margin: 8px 0 0;
     color: #6b716b;
     font-size: 14px;
+}
+.attendance-summary-grid {
+    margin-bottom: 24px;
+}
+.attendance-filters,
+.attendance-insight-card,
+.attendance-results {
+    margin-top: 20px;
+    padding: 18px;
+    border: 1px solid #e5e1d8;
+    border-radius: 10px;
+    background: #f8f6f1;
+}
+.attendance-filters h3,
+.attendance-insight-card h3,
+.attendance-results h3 {
+    margin: 0 0 14px;
+    color: #426d4c;
+}
+.attendance-date-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.attendance-date-controls label {
+    color: #353c35;
+    font-weight: 600;
+}
+.attendance-date-controls select,
+.attendance-date-controls input {
+    border: 1px solid #d6d0c5;
+    background: #ffffff;
+    font: inherit;
+}
+.custom-attendance-dates {
+    display: none;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+.attendance-apply-filter {
+    margin-left: 4px;
+    padding: 10px 14px;
+}
+.amenity-filter-chips {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 16px;
+}
+.amenity-filter-chips > span {
+    margin-right: 4px;
+    color: #353c35;
+    font-weight: 600;
+}
+.amenity-filter-chip {
+    padding: 8px 14px;
+    border: 1px solid #d6d0c5;
+    border-radius: 999px;
+    background: #ffffff;
+    color: #426d4c;
+    font-weight: 600;
+    text-decoration: none;
+}
+.amenity-filter-chip:hover,
+.amenity-filter-chip.is-selected {
+    border-color: #567a5c;
+    background: #567a5c;
+    color: #ffffff;
+}
+.attendance-filter-error {
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: #fff0ed;
+    color: #8f1d1d;
+}
+.attendance-insights-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+    gap: 16px;
+}
+.attendance-insight-card {
+    min-width: 0;
+}
+.attendance-insight-card .table-scroll {
+    margin-top: 12px;
+}
+.underutilized-list {
+    margin: 12px 0 0;
+    padding: 0;
+    list-style: none;
+}
+.underutilized-list li {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid #e5e1d8;
+    color: #353c35;
+}
+.underutilized-list li:last-child {
+    border-bottom: 0;
+}
+.underutilized-list strong {
+    color: #6b716b;
+    white-space: nowrap;
+}
+.attendance-results {
+    overflow: hidden;
+}
+.attendance-empty-state {
+    margin-bottom: 0;
+    color: #6b716b;
 }
 .announcement-description {
     color: #6b716b;
@@ -248,10 +368,140 @@ button {
 .approve-button:hover {
     background: #426d4c;
 }
+.resident-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.resident-actions form {
+    margin: 0;
+}
+.resident-actions button {
+    margin: 0;
+    padding: 8px 12px;
+}
+.reject-button {
+    background: #8f4545;
+    font-weight: 600;
+}
+.reject-button:hover {
+    background: #743737;
+}
 .empty-residents {
     padding: 24px !important;
     color: #6b716b;
     text-align: center;
+}
+.flash-message {
+    padding: 12px 16px;
+    border-radius: 8px;
+}
+.flash-success {
+    background: #eaf3e9;
+    color: #2f6738;
+}
+.flash-error {
+    background: #fff0ed;
+    color: #8f1d1d;
+}
+.amenity-management-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+    gap: 16px;
+}
+.amenity-management-card {
+    min-width: 0;
+    padding: 18px;
+    border: 1px solid #e5e1d8;
+    border-radius: 12px;
+    background: #f8f6f1;
+}
+.amenity-management-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+.amenity-management-heading h3 {
+    margin: 0 0 10px;
+    color: #353c35;
+}
+.amenity-icon {
+    font-size: 30px;
+}
+.amenity-status-pill {
+    display: inline-block;
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 700;
+}
+.status-active {
+    background: #e4f1e2;
+    color: #2f6738;
+}
+.status-maintenance {
+    background: #fff0ed;
+    color: #8f1d1d;
+}
+.amenity-capacity-snapshot {
+    margin: 18px 0;
+    padding: 12px;
+    border-radius: 8px;
+    background: #ffffff;
+}
+.amenity-capacity-snapshot h4,
+.amenity-settings-form h4 {
+    margin: 0 0 8px;
+    color: #426d4c;
+}
+.amenity-capacity-snapshot p {
+    margin: 0;
+    color: #353c35;
+    font-weight: 600;
+}
+.amenity-settings-form label:not(.maintenance-toggle) {
+    display: block;
+    margin-top: 12px;
+    color: #353c35;
+    font-weight: 600;
+}
+.amenity-settings-form input[type="number"] {
+    width: 100%;
+    margin: 6px 0;
+    border: 1px solid #d6d0c5;
+    box-sizing: border-box;
+    background: #ffffff;
+}
+.amenity-settings-form small {
+    display: block;
+    color: #6b716b;
+}
+.maintenance-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 16px 0 10px;
+    color: #353c35;
+    font-weight: 600;
+}
+.maintenance-toggle input {
+    margin: 0;
+    accent-color: #567a5c;
+}
+.save-amenity-settings {
+    width: 100%;
+    margin: 6px 0 0;
+    padding: 11px 14px;
+}
+.occupancy-snapshot {
+    color: #353c35;
+    font-weight: 600;
+}
+.amenity-unavailable-message {
+    color: #8f1d1d;
+    font-size: 14px;
+    font-weight: 700;
 }
 @media (max-width: 600px) {
     .occupancy-container {

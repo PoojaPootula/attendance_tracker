@@ -35,6 +35,12 @@
             <h1>🏢 Ivy Apartments</h1>
             <p> Live. Play. Connect. </p>
         </div>
+        {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+        <p class="flash-message flash-{{ category }}"
+            role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</p>
+        {% endfor %}
+        {% endwith %}
         {% if announcement %}
         <section class="announcement-banner" aria-label="Community announcement">
             <span class="announcement-label">📢 Notice</span>
@@ -98,31 +104,55 @@
             <div class="occupancy-container">
                 {% for item in occupancy %}
                 <div class="occupancy-card">
-                    <!-- Show an icon that identifies this amenity. -->
+                    {% set amenity_name = item.purpose|lower %}
                     <h1>
-                        {% if item.purpose == 'Gym' %}🏋
-                        {% elif item.purpose == 'Swimming Pool' %}🏊
-                        {% elif item.purpose == 'Table Tennis' %}🏓
-                        {% elif item.purpose == 'Carroms' %}♟
+                        {% if amenity_name == 'gym' %}🏋
+                        {% elif 'pool' in amenity_name %}🏊
+                        {% elif 'tennis' in amenity_name %}🏓
+                        {% elif amenity_name == 'carroms' %}♟
                         {% endif %}
                     </h1>
                     <h2>{{ item.purpose }}</h2>
-                    <h3>{{ item.count }} / {{ item.max_capacity }}</h3>
-                    <p>
-                        {% if item.purpose == 'Gym' %}Working Out
-                        {% elif item.purpose == 'Swimming Pool' %}Currently swimming
-                        {% elif item.purpose in ['Table Tennis', 'Carroms'] %}Currently playing
+                    <span class="amenity-status-pill {% if item.maintenance_mode %}status-maintenance{% else %}status-active{% endif %}">
+                        {% if item.maintenance_mode %}Under Maintenance{% else %}Active{% endif %}
+                    </span>
+                    <p class="occupancy-snapshot">
+                        Current Occupancy:
+                        {% if item.max_capacity is not none %}
+                        {{ item.count }} / {{ item.max_capacity }}
+                        {% else %}
+                        {{ item.count }} checked in
                         {% endif %}
                     </p>
-                    {% if item.count >= item.max_capacity %}
+                    <p>
+                        {% if amenity_name == 'gym' %}Working Out
+                        {% elif 'pool' in amenity_name %}Currently swimming
+                        {% elif 'tennis' in amenity_name or amenity_name == 'carroms' %}Currently playing
+                        {% endif %}
+                    </p>
+                    {% if item.maintenance_mode %}
+                    <p class="amenity-unavailable-message">
+                        Under Maintenance - Check In Disabled
+                    </p>
+                    {% elif item.max_capacity is none %}
+                    <p class="amenity-unavailable-message">
+                        Capacity not set - Check In Disabled
+                    </p>
+                    {% elif item.count >= item.max_capacity %}
                     <p class="full-message">
                         This amenity is currently full. Please wait for someone to check out.</p>
                     {% endif %}
                     {% if logged_in_user %}
                     <!-- Pass this card's amenity and check-in state to the shared modal. -->
                     <button type="button" class="checkin-btn" data-amenity="{{ item.purpose }}"
-                        data-action="{% if item.checked_in %}out{% else %}in{% endif %}" onclick="openModal(this)">
-                        {% if item.checked_in %}Check Out{% else %}Check In{% endif %}
+                        data-action="{% if item.checked_in %}out{% else %}in{% endif %}"
+                        onclick="openModal(this)"
+                        {% if not item.checked_in and (item.maintenance_mode or item.max_capacity is none or item.count >= item.max_capacity) %}disabled{% endif %}>
+                        {% if item.checked_in %}Check Out
+                        {% elif item.maintenance_mode %}Check In Disabled
+                        {% elif item.max_capacity is none %}Capacity Not Set
+                        {% elif item.count >= item.max_capacity %}Full
+                        {% else %}Check In{% endif %}
                     </button>
                     {% endif %}
                 </div>

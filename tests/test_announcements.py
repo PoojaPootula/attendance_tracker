@@ -4,6 +4,25 @@ from unittest.mock import patch
 from app import app
 
 
+EMPTY_ATTENDANCE_DASHBOARD = {
+    "amenities": [],
+    "selected_amenity": "Gym",
+    "amenity_error": None,
+    "summary": {
+        "today_checkins": 0,
+        "last_7_days_checkins": 0,
+        "last_30_days_checkins": 0,
+    },
+    "underutilized_amenities": [],
+    "recent_activity": [],
+    "most_active_residents": [],
+    "currently_inside": [],
+    "period": "last_30_days",
+    "start_date": "",
+    "end_date": "",
+}
+
+
 class AnnouncementRouteTests(unittest.TestCase):
     def setUp(self):
         app.config["TESTING"] = True
@@ -57,7 +76,13 @@ class AnnouncementRouteTests(unittest.TestCase):
             },
         ), patch("app.get_current_announcement", return_value=None), patch(
             "app.save_announcement"
-        ) as save_announcement:
+        ) as save_announcement, patch(
+            "app.get_attendance_dashboard",
+            return_value=EMPTY_ATTENDANCE_DASHBOARD,
+        ), patch(
+            "app.get_current_occupancy",
+            return_value=[],
+        ):
             response = self.client.post(
                 "/admin/announcements",
                 data={"title": "Notice", "message": "   "},
@@ -79,7 +104,13 @@ class AnnouncementRouteTests(unittest.TestCase):
             },
         ), patch("app.get_current_announcement", return_value=None), patch(
             "app.save_announcement"
-        ) as save_announcement:
+        ) as save_announcement, patch(
+            "app.get_attendance_dashboard",
+            return_value=EMPTY_ATTENDANCE_DASHBOARD,
+        ), patch(
+            "app.get_current_occupancy",
+            return_value=[],
+        ):
             response = self.client.post(
                 "/admin/announcements",
                 data={"title": "   ", "message": "Pool closes Sunday."},
@@ -101,7 +132,13 @@ class AnnouncementRouteTests(unittest.TestCase):
             },
         ), patch("app.get_current_announcement", return_value=None), patch(
             "app.save_announcement"
-        ) as save_announcement:
+        ) as save_announcement, patch(
+            "app.get_attendance_dashboard",
+            return_value=EMPTY_ATTENDANCE_DASHBOARD,
+        ), patch(
+            "app.get_current_occupancy",
+            return_value=[],
+        ):
             title_response = self.client.post(
                 "/admin/announcements",
                 data={"title": "T" * 201, "message": "Valid message"},
@@ -124,8 +161,7 @@ class AnnouncementRouteTests(unittest.TestCase):
         with patch("app.get_amenities", return_value=[]), patch(
             "app.get_current_occupancy",
             return_value=[],
-        ), patch("app.get_max_capacities", return_value=[]), patch(
-            "app.get_current_announcement",
+        ), patch("app.get_current_announcement",
             return_value={"title": title, "message": message},
         ):
             response = self.client.get("/")

@@ -1,7 +1,7 @@
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from app import app
+from app import app, get_attendance_dashboard, reject_resident
 
 
 class AdminResidentsRouteTests(unittest.TestCase):
@@ -9,6 +9,44 @@ class AdminResidentsRouteTests(unittest.TestCase):
         app.config["TESTING"] = True
         app.config["SECRET_KEY"] = "test-secret"
         self.client = app.test_client()
+
+    def test_attendance_dashboard_queries_filtered_activity_and_open_checkins(self):
+        cursor = Mock()
+        cursor.fetchall.side_effect = [
+            [{"amenity_name": "Gym"}, {"amenity_name": "Swimming Pool"}],
+            [{"amenity_name": "Gym", "checkins": 2}],
+            [{"name": "Pooja", "flat": "A1", "purpose": "Gym"}],
+            [{"name": "Pooja", "flat": "A1", "checkins": 2}],
+            [{"name": "Pooja", "flat": "A1", "purpose": "Gym"}],
+        ]
+        cursor.fetchone.return_value = {
+            "today_checkins": 1,
+            "last_7_days_checkins": 3,
+            "last_30_days_checkins": 7,
+        }
+        connection = Mock()
+        connection.cursor.return_value = cursor
+
+        with patch("app.get_db_connection", return_value=connection):
+            dashboard = get_attendance_dashboard(
+                "custom",
+                "2026-12-01",
+                "2026-12-03",
+                "Gym",
+            )
+
+        underutilized_call = cursor.execute.call_args_list[2]
+        activity_call = cursor.execute.call_args_list[3]
+        inside_call = cursor.execute.call_args_list[5]
+        self.assertIn("BETWEEN %s AND %s", underutilized_call.args[0])
+        self.assertEqual(underutilized_call.args[1], ("2026-12-01", "2026-12-03"))
+        self.assertEqual(
+            activity_call.args[1],
+            ("2026-12-01", "2026-12-03", "Gym"),
+        )
+        self.assertIn("out_time IS NULL", inside_call.args[0])
+        self.assertEqual(dashboard["summary"]["last_7_days_checkins"], 3)
+        self.assertEqual(dashboard["selected_amenity"], "Gym")
 
     def test_admin_residents_routes_render_pending_residents(self):
         with self.client.session_transaction() as session:
@@ -27,23 +65,136 @@ class AdminResidentsRouteTests(unittest.TestCase):
             "most_popular_amenity": "Gym",
             "active_residents": 7,
         }
+        attendance_dashboard = {
+            "amenities": [
+                {"amenity_name": "GYM"},
+                {"amenity_name": "Swimming Pool"},
+                {"amenity_name": "Table Tennies"},
+            ],
+            "selected_amenity": "GYM",
+            "amenity_error": None,
+            "summary": {
+                "today_checkins": 4,
+                "last_7_days_checkins": 12,
+                "last_30_days_checkins": 127,
+            },
+            "underutilized_amenities": [
+                {"amenity_name": "Swimming Pool", "checkins": 0},
+            ],
+            "recent_activity": [
+                {
+                    "name": "Resident One",
+                    "flat": "A1",
+                    "purpose": "GYM",
+                    "date": "2026-12-03",
+                    "in_time": "09:00:00",
+                    "out_time": None,
+                },
+            ],
+            "most_active_residents": [
+                {"name": "Resident One", "flat": "A1", "checkins": 4},
+            ],
+            "currently_inside": [
+                {
+                    "name": "Resident One",
+                    "flat": "A1",
+                    "purpose": "GYM",
+                    "date": "2026-12-03",
+                    "in_time": "09:00:00",
+                },
+            ],
+            "period": "last_30_days",
+            "start_date": "",
+            "end_date": "",
+        }
+        amenity_settings = [{
+            "amenity_id": 1,
+            "purpose": "Gym",
+            "max_capacity": 12,
+            "maintenance_mode": False,
+            "count": 4,
+        }]
         with patch("app.get_pending_residents", return_value=pending), patch(
             "app.get_admin_analytics",
             return_value=analytics,
-        ), patch("app.get_current_announcement", return_value=None):
+        ), patch("app.get_current_announcement", return_value=None), patch(
+            "app.get_attendance_dashboard",
+            return_value=attendance_dashboard,
+        ), patch(
+            "app.get_current_occupancy",
+            return_value=amenity_settings,
+        ):
             admin_page = self.client.get("/admin")
             self.assertEqual(admin_page.status_code, 200)
             self.assertIn(b'href="#residents-section"', admin_page.data)
+            self.assertIn(b'href="#attendance-section"', admin_page.data)
             self.assertIn(b"Resident One", admin_page.data)
+            self.assertIn(b"Reject", admin_page.data)
+            self.assertIn(b"/reject-resident/RESIDENT1", admin_page.data)
             self.assertIn(b"Today's Check-ins", admin_page.data)
             self.assertIn(b">4<", admin_page.data)
             self.assertIn(b"Gym", admin_page.data)
             self.assertIn(b">7<", admin_page.data)
+            self.assertIn(b"Last 30 Days", admin_page.data)
+            self.assertIn(b"Who is currently inside?", admin_page.data)
+            self.assertIn(b"Pool", admin_page.data)
+            self.assertIn(b"TT", admin_page.data)
+            self.assertIn(b"Resident One", admin_page.data)
+            self.assertIn(b"Swimming Pool", admin_page.data)
+            self.assertIn(b"Amenity Status", admin_page.data)
+            self.assertIn(b"Capacity Management", admin_page.data)
+            self.assertIn(b"Maintenance Mode", admin_page.data)
+            self.assertIn(b"Current Occupancy Snapshot", admin_page.data)
 
             for path in ("/admin/residents", "/pending-residents"):
                 response = self.client.get(path)
                 self.assertEqual(response.status_code, 200)
                 self.assertIn(b"Resident One", response.data)
+
+    def test_admin_attendance_dashboard_accepts_custom_dates_and_amenity(self):
+        with self.client.session_transaction() as session:
+            session["is_admin"] = True
+
+        attendance_dashboard = {
+            "amenities": [],
+            "selected_amenity": "Gym",
+            "amenity_error": None,
+            "summary": {
+                "today_checkins": 0,
+                "last_7_days_checkins": 0,
+                "last_30_days_checkins": 0,
+            },
+            "underutilized_amenities": [],
+            "recent_activity": [],
+            "most_active_residents": [],
+            "currently_inside": [],
+            "period": "custom",
+            "start_date": "2026-12-01",
+            "end_date": "2026-12-03",
+        }
+        with patch("app.get_pending_residents", return_value=[]), patch(
+            "app.get_admin_analytics", return_value={}
+        ), patch("app.get_current_announcement", return_value=None), patch(
+            "app.get_attendance_dashboard",
+            return_value=attendance_dashboard,
+        ) as get_attendance_dashboard, patch(
+            "app.get_current_occupancy",
+            return_value=[],
+        ):
+            response = self.client.get(
+                "/admin?period=custom&start_date=2026-12-01"
+                "&end_date=2026-12-03&amenity=Gym"
+            )
+
+        self.assertEqual(response.status_code, 200)
+        get_attendance_dashboard.assert_called_once_with(
+            "custom",
+            "2026-12-01",
+            "2026-12-03",
+            "Gym",
+        )
+        self.assertIn(b'value="custom" selected', response.data)
+        self.assertIn(b"2026-12-01", response.data)
 
     def test_approval_returns_to_the_inline_admin_section(self):
         with self.client.session_transaction() as session:
@@ -56,6 +207,33 @@ class AdminResidentsRouteTests(unittest.TestCase):
         self.assertTrue(response.location.endswith("/admin#residents-section"))
         approve_resident.assert_called_once_with("RESIDENT1")
 
+    def test_reject_marks_only_pending_residents_as_rejected(self):
+        cursor = Mock()
+        cursor.rowcount = 1
+        connection = Mock()
+        connection.cursor.return_value = cursor
+
+        with patch("app.get_db_connection", return_value=connection):
+            rejected = reject_resident("RESIDENT1")
+
+        self.assertTrue(rejected)
+        cursor.execute.assert_called_once()
+        self.assertIn("status = 'rejected'", cursor.execute.call_args.args[0])
+        self.assertIn("status = 'pending'", cursor.execute.call_args.args[0])
+        self.assertEqual(cursor.execute.call_args.args[1], ("RESIDENT1",))
+        connection.commit.assert_called_once()
+
+    def test_rejection_returns_to_inline_residents_section(self):
+        with self.client.session_transaction() as session:
+            session["is_admin"] = True
+
+        with patch("app.reject_resident", return_value=True) as reject:
+            response = self.client.post("/reject-resident/RESIDENT1")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response.location.endswith("/admin#residents-section"))
+        reject.assert_called_once_with("RESIDENT1")
+
     def test_non_admin_cannot_view_or_approve_residents(self):
         with patch("app.get_pending_residents") as get_pending_residents:
             response = self.client.get("/admin/residents")
@@ -66,6 +244,11 @@ class AdminResidentsRouteTests(unittest.TestCase):
             response = self.client.post("/approve-resident/RESIDENT1")
         self.assertEqual(response.status_code, 302)
         approve_resident.assert_not_called()
+
+        with patch("app.reject_resident") as reject_resident:
+            response = self.client.post("/reject-resident/RESIDENT1")
+        self.assertEqual(response.status_code, 302)
+        reject_resident.assert_not_called()
 
 
 if __name__ == "__main__":

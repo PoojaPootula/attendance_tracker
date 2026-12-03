@@ -1,0 +1,211 @@
+import unittest
+from unittest.mock import patch
+
+from app import app, get_amenity_checkin_error
+
+
+class AmenityManagementTests(unittest.TestCase):
+    def setUp(self):
+        app.config["TESTING"] = True
+        app.config["SECRET_KEY"] = "test-secret"
+        self.client = app.test_client()
+
+    def sign_in_as_admin(self):
+        with self.client.session_transaction() as session:
+            session["is_admin"] = True
+
+    def test_admin_can_save_capacity_and_maintenance_mode(self):
+        self.sign_in_as_admin()
+
+        with patch("app.get_amenity_details", return_value={"amenity_id": 2}), patch(
+            "app.update_amenity_settings"
+        ) as update_settings:
+            response = self.client.post(
+                "/admin/amenities/2",
+                data={"max_capacity": "24", "maintenance_mode": "on"},
+            )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response.location.endswith("/admin#amenities-section"))
+        update_settings.assert_called_once_with(2, 24, True)
+
+    def test_invalid_capacity_does_not_update_amenity(self):
+        self.sign_in_as_admin()
+
+        with patch("app.get_amenity_details", return_value={"amenity_id": 2}), patch(
+            "app.update_amenity_settings"
+        ) as update_settings:
+            response = self.client.post(
+                "/admin/amenities/2",
+                data={"max_capacity": "0"},
+            )
+
+        self.assertEqual(response.status_code, 302)
+        update_settings.assert_not_called()
+        with self.client.session_transaction() as session:
+            self.assertIn("Capacity must be between 1", session["_flashes"][0][1])
+
+    def test_non_admin_cannot_change_amenity_settings(self):
+        with patch("app.get_amenity_details") as get_amenity_details, patch(
+            "app.update_amenity_settings"
+        ) as update_settings:
+            response = self.client.post(
+                "/admin/amenities/2",
+                data={"max_capacity": "24"},
+            )
+
+        self.assertEqual(response.status_code, 302)
+        get_amenity_details.assert_not_called()
+        update_settings.assert_not_called()
+
+    def test_checkin_is_disabled_during_maintenance(self):
+        with self.client.session_transaction() as session:
+            session["resident_id"] = "RESIDENT1"
+
+        with patch(
+            "app.get_amenity_checkin_error",
+            return_value="This amenity is under maintenance. Check-in is disabled.",
+        ), patch("app.write_to_sheet") as write_to_sheet:
+            response = self.client.post(
+                "/family-checkin",
+                data={
+                    "member": "Me",
+                    "amenity_name": "Swimming Pool",
+                    "action": "in",
+                },
+            )
+
+        self.assertEqual(response.status_code, 302)
+        write_to_sheet.assert_not_called()
+
+    def test_quick_checkin_and_legacy_checkin_cannot_bypass_maintenance(self):
+        resident = {
+            "resident_id": "RESIDENT1",
+            "name": "Resident One",
+            "flat": "A1",
+        }
+        amenity = {"amenity_id": 4, "amenity_name": "Swimming Pool"}
+        with patch("app.get_resident_details", return_value=resident), patch(
+            "app.get_amenities", return_value=[]
+        ), patch("app.get_amenity_details", return_value=amenity), patch(
+            "app.get_amenity_checkin_error",
+            return_value="This amenity is under maintenance. Check-in is disabled.",
+        ), patch("app.write_to_sheet") as write_to_sheet:
+            quick_response = self.client.post(
+                "/quick-checkin",
+                data={"amenity_name": "Swimming Pool", "action": "in"},
+            )
+            legacy_response = self.client.post(
+                "/attendance",
+                data={
+                    "resident_id": "RESIDENT1",
+                    "amenity_id": "4",
+                    "action": "in",
+                },
+            )
+
+        self.assertEqual(quick_response.status_code, 302)
+        self.assertEqual(legacy_response.status_code, 302)
+        write_to_sheet.assert_not_called()
+
+    def test_checkout_remains_available_during_maintenance(self):
+        with self.client.session_transaction() as session:
+            session["resident_id"] = "RESIDENT1"
+
+        resident = {
+            "resident_id": "RESIDENT1",
+            "name": "Resident One",
+            "flat": "A1",
+        }
+        with patch("app.get_resident_details", return_value=resident), patch(
+            "app.get_amenity_checkin_error"
+        ) as checkin_error, patch("app.update_out_time") as update_out_time:
+            response = self.client.post(
+                "/family-checkin",
+                data={
+                    "member": "Me",
+                    "amenity_name": "Swimming Pool",
+                    "action": "out",
+                },
+            )
+
+        self.assertEqual(response.status_code, 302)
+        checkin_error.assert_not_called()
+        update_out_time.assert_called_once()
+
+    def test_maintenance_and_capacity_errors_are_reported(self):
+        with patch(
+            "app.get_current_occupancy",
+            return_value=[{
+                "purpose": "Swimming Pool",
+                "maintenance_mode": True,
+                "max_capacity": 24,
+                "count": 3,
+            }],
+        ):
+            error = get_amenity_checkin_error("Swimming Pool")
+
+        self.assertEqual(
+            error,
+            "This amenity is under maintenance. Check-in is disabled.",
+        )
+
+        with patch(
+            "app.get_current_occupancy",
+            return_value=[{
+                "purpose": "Swimming Pool",
+                "maintenance_mode": False,
+                "max_capacity": 3,
+                "count": 3,
+            }],
+        ):
+            error = get_amenity_checkin_error("Swimming Pool")
+
+        self.assertEqual(
+            error,
+            "This amenity is at capacity. Please wait for someone to check out.",
+        )
+
+        with patch(
+            "app.get_current_occupancy",
+            return_value=[{
+                "purpose": "Swimming Pool",
+                "maintenance_mode": False,
+                "max_capacity": None,
+                "count": 0,
+            }],
+        ):
+            error = get_amenity_checkin_error("Swimming Pool")
+
+        self.assertIn("Capacity is not configured", error)
+
+    def test_resident_dashboard_disables_pool_checkin_during_maintenance(self):
+        with self.client.session_transaction() as session:
+            session["resident_id"] = "RESIDENT1"
+            session["name"] = "Resident One"
+
+        occupancy = [{
+            "amenity_id": 4,
+            "purpose": "Swimming Pool",
+            "max_capacity": 24,
+            "maintenance_mode": True,
+            "count": 3,
+            "checked_in": False,
+        }]
+        with patch("app.get_amenities", return_value=[]), patch(
+            "app.get_current_occupancy",
+            return_value=occupancy,
+        ), patch("app.get_current_announcement", return_value=None), patch(
+            "app.get_recent_activity", return_value=[]
+        ), patch("app.get_family_members", return_value=[]), patch(
+            "app.is_checked_in", return_value=False
+        ):
+            response = self.client.get("/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Under Maintenance - Check In Disabled", response.data)
+        self.assertIn(b"disabled", response.data)
+
+
+if __name__ == "__main__":
+    unittest.main()

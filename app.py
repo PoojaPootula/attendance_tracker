@@ -1,4 +1,4 @@
-from flask import Flask, request, render_template, redirect, session, url_for
+from flask import Flask, request, render_template, redirect, session, url_for, flash
 from openpyxl import Workbook, load_workbook
 from datetime import datetime
 from dateutil.relativedelta import relativedelta
@@ -129,6 +129,23 @@ def approve_resident(resident_id):
     cursor.close()
     conn.close()
 
+def reject_resident(resident_id):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        UPDATE residents
+        SET status = 'rejected'
+        WHERE resident_id = %s AND status = 'pending'
+    """, (resident_id,))
+
+    updated = cursor.rowcount > 0
+    conn.commit()
+    cursor.close()
+    conn.close()
+
+    return updated
+
 def get_profile_details(resident_id):
 
     conn = get_db_connection()
@@ -148,15 +165,26 @@ def get_profile_details(resident_id):
     return resident
 
 def get_current_occupancy():
-    
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
 
     cursor.execute("""
-        SELECT purpose, COUNT(*) AS count
-        FROM attendance
-        WHERE out_time IS NULL
-        GROUP BY purpose
+        SELECT
+            am.amenity_id,
+            am.amenity_name AS purpose,
+            am.max_capacity,
+            am.maintenance_mode,
+            COUNT(a.id) AS count
+        FROM amenities am
+        LEFT JOIN attendance a
+            ON LOWER(TRIM(a.purpose)) = LOWER(TRIM(am.amenity_name))
+            AND a.out_time IS NULL
+        GROUP BY
+            am.amenity_id,
+            am.amenity_name,
+            am.max_capacity,
+            am.maintenance_mode
+        ORDER BY am.amenity_name
     """)
 
     occupancy = cursor.fetchall()
@@ -166,20 +194,40 @@ def get_current_occupancy():
 
     return occupancy
 
-def get_max_capacities():
+def get_amenity_checkin_error(amenity_name):
+    if not isinstance(amenity_name, str) or not amenity_name.strip():
+        return "Select a valid amenity."
+
+    amenity = next(
+        (
+            item for item in get_current_occupancy()
+            if item["purpose"].strip().casefold() == amenity_name.strip().casefold()
+        ),
+        None,
+    )
+    if amenity is None:
+        return "This amenity is not available."
+    if amenity["maintenance_mode"]:
+        return "This amenity is under maintenance. Check-in is disabled."
+    if amenity["max_capacity"] is None or amenity["max_capacity"] < 1:
+        return "Capacity is not configured for this amenity. Please contact the admin."
+    if amenity["count"] >= amenity["max_capacity"]:
+        return "This amenity is at capacity. Please wait for someone to check out."
+    return None
+
+def update_amenity_settings(amenity_id, max_capacity, maintenance_mode):
     conn = get_db_connection()
-    cursor = conn.cursor(dictionary=True)
+    cursor = conn.cursor()
 
     cursor.execute("""
-        SELECT amenity_name, max_capacity FROM amenities
-    """)
+        UPDATE amenities
+        SET max_capacity = %s, maintenance_mode = %s
+        WHERE amenity_id = %s
+    """, (max_capacity, maintenance_mode, amenity_id))
 
-    max_capacities = cursor.fetchall()
-
+    conn.commit()
     cursor.close()
     conn.close()
-
-    return max_capacities
 
 def get_residents():
     conn = get_db_connection()
@@ -226,8 +274,9 @@ def get_amenities():
     cursor = conn.cursor(dictionary=True)
 
     cursor.execute("""
-        SELECT amenity_id, amenity_name
+        SELECT amenity_id, amenity_name, max_capacity, maintenance_mode
         FROM amenities
+        ORDER BY amenity_name
     """)
 
     amenities = cursor.fetchall()
@@ -307,6 +356,147 @@ def get_admin_analytics():
     conn.close()
 
     return analytics
+
+def get_attendance_dashboard(period, start_date=None, end_date=None, amenity_filter=None):
+    date_conditions = {
+        "today": "a.`date` = CURDATE()",
+        "last_7_days": (
+            "a.`date` BETWEEN DATE_SUB(CURDATE(), INTERVAL 6 DAY) AND CURDATE()"
+        ),
+        "last_30_days": (
+            "a.`date` BETWEEN DATE_SUB(CURDATE(), INTERVAL 29 DAY) AND CURDATE()"
+        ),
+        "custom": "a.`date` BETWEEN %s AND %s",
+    }
+    date_condition = date_conditions[period]
+    date_parameters = (start_date, end_date) if period == "custom" else ()
+
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+
+    cursor.execute("""
+        SELECT amenity_name
+        FROM amenities
+        ORDER BY amenity_name
+    """)
+    amenities = cursor.fetchall()
+    amenity_names = [row["amenity_name"] for row in amenities]
+
+    if amenity_filter is None:
+        selected_amenity = next(
+            (name for name in amenity_names if name.casefold() == "gym"),
+            None,
+        )
+        amenity_error = None
+    elif not amenity_filter.strip():
+        selected_amenity = None
+        amenity_error = None
+    else:
+        selected_amenity = next(
+            (
+                name for name in amenity_names
+                if name.casefold() == amenity_filter.strip().casefold()
+            ),
+            None,
+        )
+        amenity_error = (
+            "The selected amenity is not available."
+            if selected_amenity is None
+            else None
+        )
+
+    cursor.execute("""
+        SELECT
+            COUNT(CASE WHEN `date` = CURDATE() THEN 1 END) AS today_checkins,
+            COUNT(
+                CASE
+                    WHEN `date` BETWEEN DATE_SUB(CURDATE(), INTERVAL 6 DAY) AND CURDATE()
+                    THEN 1
+                END
+            ) AS last_7_days_checkins,
+            COUNT(
+                CASE
+                    WHEN `date` BETWEEN DATE_SUB(CURDATE(), INTERVAL 29 DAY) AND CURDATE()
+                    THEN 1
+                END
+            ) AS last_30_days_checkins
+        FROM attendance
+    """)
+    summary = cursor.fetchone()
+
+    cursor.execute(f"""
+        SELECT am.amenity_name, COUNT(a.id) AS checkins
+        FROM amenities am
+        LEFT JOIN attendance a
+            ON LOWER(TRIM(a.purpose)) = LOWER(TRIM(am.amenity_name))
+            AND {date_condition}
+        GROUP BY am.amenity_id, am.amenity_name
+        ORDER BY checkins ASC, am.amenity_name ASC
+    """, date_parameters)
+    underutilized_amenities = cursor.fetchall()
+
+    activity_amenity_condition = ""
+    activity_parameters = list(date_parameters)
+    if selected_amenity:
+        activity_amenity_condition = """
+            AND LOWER(TRIM(a.purpose)) = LOWER(TRIM(%s))
+        """
+        activity_parameters.append(selected_amenity)
+
+    cursor.execute(f"""
+        SELECT a.name, a.flat, a.purpose, a.`date`, a.in_time, a.out_time
+        FROM attendance a
+        WHERE {date_condition}
+        {activity_amenity_condition}
+        ORDER BY a.`date` DESC, a.in_time DESC
+        LIMIT 50
+    """, tuple(activity_parameters))
+    recent_activity = cursor.fetchall()
+
+    if selected_amenity:
+        leaderboard_amenity_condition = """
+            AND LOWER(TRIM(a.purpose)) = LOWER(TRIM(%s))
+        """
+        leaderboard_parameters = list(date_parameters) + [selected_amenity]
+    else:
+        leaderboard_amenity_condition = ""
+        leaderboard_parameters = list(date_parameters)
+
+    cursor.execute(f"""
+        SELECT a.name, a.flat, COUNT(*) AS checkins
+        FROM attendance a
+        WHERE {date_condition}
+        {leaderboard_amenity_condition}
+        GROUP BY a.name, a.flat
+        ORDER BY checkins DESC, a.name ASC, a.flat ASC
+        LIMIT 5
+    """, tuple(leaderboard_parameters))
+    most_active_residents = cursor.fetchall()
+
+    cursor.execute("""
+        SELECT name, flat, purpose, `date`, in_time
+        FROM attendance
+        WHERE out_time IS NULL
+        ORDER BY `date` DESC, in_time DESC
+    """)
+    currently_inside = cursor.fetchall()
+
+    cursor.close()
+    conn.close()
+
+    return {
+        "amenities": amenities,
+        "selected_amenity": selected_amenity,
+        "amenity_error": amenity_error,
+        "summary": summary,
+        "underutilized_amenities": underutilized_amenities,
+        "recent_activity": recent_activity,
+        "most_active_residents": most_active_residents,
+        "currently_inside": currently_inside,
+        "period": period,
+        "start_date": start_date or "",
+        "end_date": end_date or "",
+    }
 
 def get_current_announcement():
     conn = get_db_connection()
@@ -524,11 +714,7 @@ def home():
     resident_id=session.get('resident_id')
     announcement = get_current_announcement()
 
-    max_capacity = get_max_capacities()
-    capacity_map = {item['amenity_name']: item['max_capacity'] for item in max_capacity}
-
     for item in occupancy:
-        item['max_capacity'] = capacity_map.get(item['purpose'], 0)
         if resident_id:
             item['checked_in'] = is_checked_in(resident_id, item['purpose'])
 
@@ -545,7 +731,6 @@ def home():
         flat_search=flat_search,
         amenities=amenities,
         occupancy=occupancy,
-        capacity_map=capacity_map,
         logged_in_user=logged_in_user,
         logged_in_flat=logged_in_flat,
         recent_activity=activities,
@@ -581,6 +766,12 @@ def family_checkin():
     amenity_name = request.form.get("amenity_name")
     resident_id = session.get("resident_id")
     action = request.form.get("action")
+
+    if action == "in":
+        checkin_error = get_amenity_checkin_error(amenity_name)
+        if checkin_error:
+            flash(checkin_error, "error")
+            return redirect("/")
 
     resident = get_resident_details(resident_id)
     flat = resident["flat"]
@@ -732,15 +923,80 @@ def admin():
     residents = get_pending_residents()
     analytics = get_admin_analytics()
     announcement = get_current_announcement()
+    amenity_settings = get_current_occupancy()
+    period = request.args.get("period", "last_30_days")
+    start_date = request.args.get("start_date", "")
+    end_date = request.args.get("end_date", "")
+    attendance_filter_errors = []
+
+    if period not in {"today", "last_7_days", "last_30_days", "custom"}:
+        period = "last_30_days"
+        attendance_filter_errors.append(
+            "Invalid date filter; showing the last 30 days."
+        )
+
+    if period == "custom":
+        try:
+            parsed_start_date = datetime.strptime(start_date, "%Y-%m-%d").date()
+            parsed_end_date = datetime.strptime(end_date, "%Y-%m-%d").date()
+            if parsed_start_date > parsed_end_date:
+                raise ValueError("Start date is after end date.")
+            start_date = parsed_start_date.isoformat()
+            end_date = parsed_end_date.isoformat()
+        except ValueError:
+            period = "last_30_days"
+            attendance_filter_errors.append(
+                "Enter a valid custom date range; showing the last 30 days."
+            )
+
+    attendance_dashboard = get_attendance_dashboard(
+        period,
+        start_date if period == "custom" else None,
+        end_date if period == "custom" else None,
+        request.args.get("amenity"),
+    )
+    if attendance_dashboard["amenity_error"]:
+        attendance_filter_errors.append(attendance_dashboard["amenity_error"])
 
     return render_template(
         'admin.html',
         residents=residents,
         analytics=analytics,
         announcement=announcement,
+        amenity_settings=amenity_settings,
+        attendance_dashboard=attendance_dashboard,
+        attendance_filter_error=" ".join(attendance_filter_errors),
         announcement_title_value=announcement["title"] if announcement else "",
         announcement_message_value=announcement["message"] if announcement else ""
     )
+
+@app.route('/admin/amenities/<int:amenity_id>', methods=['POST'])
+def save_amenity_settings(amenity_id):
+    if not session.get("is_admin"):
+        return redirect('/')
+
+    amenity = get_amenity_details(amenity_id)
+    if amenity is None:
+        flash("That amenity could not be found.", "error")
+        return redirect(url_for('admin') + '#amenities-section')
+
+    capacity_value = request.form.get("max_capacity", "").strip()
+    if capacity_value:
+        try:
+            max_capacity = int(capacity_value)
+        except ValueError:
+            flash("Capacity must be a positive whole number.", "error")
+            return redirect(url_for('admin') + '#amenities-section')
+        if max_capacity < 1 or max_capacity > 2147483647:
+            flash("Capacity must be between 1 and 2,147,483,647.", "error")
+            return redirect(url_for('admin') + '#amenities-section')
+    else:
+        max_capacity = amenity["max_capacity"]
+
+    maintenance_mode = request.form.get("maintenance_mode") == "on"
+    update_amenity_settings(amenity_id, max_capacity, maintenance_mode)
+    flash("Amenity settings saved.", "success")
+    return redirect(url_for('admin') + '#amenities-section')
 
 @app.route('/admin/announcements', methods=['POST'])
 def publish_announcement():
@@ -768,6 +1024,9 @@ def publish_announcement():
             residents=get_pending_residents(),
             analytics=get_admin_analytics(),
             announcement=announcement,
+            amenity_settings=get_current_occupancy(),
+            attendance_dashboard=get_attendance_dashboard("last_30_days"),
+            attendance_filter_error=None,
             announcement_title_value=title,
             announcement_message_value=message,
             announcement_errors=announcement_errors
@@ -807,6 +1066,18 @@ def approve_resident_route(resident_id):
 
     return redirect(url_for('admin') + '#residents-section')
 
+@app.route('/reject-resident/<resident_id>', methods=['POST'])
+def reject_resident_route(resident_id):
+    if not session.get("is_admin"):
+        return redirect('/')
+
+    if reject_resident(resident_id):
+        flash("Resident registration rejected.", "success")
+    else:
+        flash("That resident is no longer pending or could not be found.", "error")
+
+    return redirect(url_for('admin') + '#residents-section')
+
 
 @app.route('/attendance', methods=['GET', 'POST'])
 def get_details():
@@ -837,6 +1108,8 @@ def get_details():
 
         resident = get_resident_details(resident_id)
         amenity = get_amenity_details(amenity_id)
+        if amenity is None:
+            return "Amenity not found", 404
 
         name = resident["name"]
         flat = resident["flat"]
@@ -848,6 +1121,10 @@ def get_details():
         time = now.time()
 
         if action == "in":
+            checkin_error = get_amenity_checkin_error(purpose)
+            if checkin_error:
+                flash(checkin_error, "error")
+                return redirect("/")
             row = [name, flat, member_id, purpose, date, time]
             write_to_sheet(row)
             return redirect("/")
@@ -884,12 +1161,18 @@ def quick_checkin():
     #   return redirect('/login')
 
     resident = get_resident_details(resident_id)
+    if resident is None:
+        return "Resident not found", 404
     name = resident["name"]
     flat = resident["flat"]
     member_id = resident["resident_id"]
     purpose = purpose
 
     if action == "in":
+        checkin_error = get_amenity_checkin_error(purpose)
+        if checkin_error:
+            flash(checkin_error, "error")
+            return redirect("/")
         now = datetime.now()
         row = [name, flat, member_id, purpose,
                 now.date(), now.time()

@@ -27,6 +27,8 @@ DROP TABLE IF EXISTS `amenities`;
 CREATE TABLE `amenities` (
   `amenity_id` int NOT NULL AUTO_INCREMENT,
   `amenity_name` varchar(100) NOT NULL,
+  `max_capacity` int unsigned DEFAULT NULL,
+  `maintenance_mode` boolean NOT NULL DEFAULT FALSE,
   `society_id` int DEFAULT NULL,
   PRIMARY KEY (`amenity_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -38,7 +40,8 @@ CREATE TABLE `amenities` (
 
 LOCK TABLES `amenities` WRITE;
 /*!40000 ALTER TABLE `amenities` DISABLE KEYS */;
-INSERT INTO `amenities` VALUES (1,'GYM',1),(2,'Table Tennies',1),(3,'Carroms',1),(4,'Swimming Pool',1);
+INSERT INTO `amenities` (`amenity_id`, `amenity_name`, `society_id`)
+VALUES (1,'GYM',1),(2,'Table Tennies',1),(3,'Carroms',1),(4,'Swimming Pool',1);
 /*!40000 ALTER TABLE `amenities` ENABLE KEYS */;
 UNLOCK TABLES;
 

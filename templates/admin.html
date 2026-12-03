@@ -27,6 +27,12 @@
             </p>
 
         </div>
+        {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+        <p class="flash-message flash-{{ category }}"
+            role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</p>
+        {% endfor %}
+        {% endwith %}
 
         <!-- ADMIN MENU -->
 
@@ -48,7 +54,7 @@
 
             </a>
 
-            <div class="occupancy-card">
+            <!--<div class="occupancy-card">
 
                 <h1>🏢</h1>
 
@@ -58,9 +64,13 @@
                     Manage societies and flats
                 </p>
 
-            </div>
+            </div> -->
 
-            <div class="occupancy-card">
+            <a class="occupancy-card admin-card-link"
+                href="#amenities-section"
+                aria-controls="amenities-section"
+                data-section="amenities"
+                onclick="showSection('amenities')">
 
                 <h1>🏋</h1>
 
@@ -70,7 +80,7 @@
                     Capacity and amenity settings
                 </p>
 
-            </div>
+            </a>
 
             <a class="occupancy-card admin-card-link"
                 href="#analytics-section"
@@ -104,17 +114,21 @@
 
             </a>
 
-            <div class="occupancy-card">
+            <a class="occupancy-card admin-card-link"
+                href="#attendance-section"
+                aria-controls="attendance-section"
+                data-section="attendance"
+                onclick="showSection('attendance')">
 
                 <h1>📄</h1>
 
                 <h2>Attendance Logs</h2>
 
                 <p>
-                    Search attendance history
+                    Recent activity and amenity usage
                 </p>
 
-            </div>
+            </a>
 
         </div>
 
@@ -124,7 +138,75 @@
                 {% include "partials/pending_residents_table.html" %}
             </section>
 
-            <section id="amenities-section" class="admin-section" style="display:none"></section>
+            <section id="amenities-section" class="admin-section" style="display:none">
+                <h2>Amenity Status</h2>
+                <p class="analytics-description">
+                    Manage capacity and maintenance mode. Check-ins are blocked while an amenity
+                    is under maintenance or has no capacity configured.
+                </p>
+                <div class="amenity-management-grid">
+                    {% for amenity in amenity_settings %}
+                    <article class="amenity-management-card">
+                        <div class="amenity-management-heading">
+                            <div>
+                                <h3>{{ amenity.purpose|title }}</h3>
+                                <span class="amenity-status-pill {% if amenity.maintenance_mode %}status-maintenance{% else %}status-active{% endif %}">
+                                    {% if amenity.maintenance_mode %}Under Maintenance{% else %}Active{% endif %}
+                                </span>
+                            </div>
+                            <span class="amenity-icon">
+                                {% if 'pool' in amenity.purpose|lower %}🏊
+                                {% elif amenity.purpose|lower == 'gym' %}🏋
+                                {% elif 'tennis' in amenity.purpose|lower %}🏓
+                                {% else %}🏢
+                                {% endif %}
+                            </span>
+                        </div>
+                        <div class="amenity-capacity-snapshot">
+                            <h4>Current Occupancy Snapshot</h4>
+                            <p>
+                                {% if amenity.max_capacity is not none %}
+                                {{ amenity.count }} /
+                                {{ amenity.max_capacity }}
+                                currently inside
+                                {% else %}
+                                {{ amenity.count }} currently inside; capacity not set
+                                {% endif %}
+                            </p>
+                        </div>
+                        <form
+                            class="amenity-settings-form"
+                            method="POST"
+                            action="{{ url_for('save_amenity_settings', amenity_id=amenity.amenity_id) }}">
+                            <h4>Capacity Management</h4>
+                            <label for="capacity-{{ amenity.amenity_id }}">Maximum capacity</label>
+                            <input
+                                id="capacity-{{ amenity.amenity_id }}"
+                                name="max_capacity"
+                                type="number"
+                                min="1"
+                                max="2147483647"
+                                step="1"
+                                value="{{ amenity.max_capacity if amenity.max_capacity is not none else '' }}"
+                                placeholder="Set capacity">
+                            <small>Enter a positive capacity. Leave blank to keep the current value.</small>
+                            <label class="maintenance-toggle">
+                                <input
+                                    type="checkbox"
+                                    name="maintenance_mode"
+                                    {% if amenity.maintenance_mode %}checked{% endif %}>
+                                Maintenance Mode
+                            </label>
+                            <button type="submit" class="save-amenity-settings">
+                                Save Settings
+                            </button>
+                        </form>
+                    </article>
+                    {% else %}
+                    <p class="attendance-empty-state">No amenities are configured.</p>
+                    {% endfor %}
+                </div>
+            </section>
             <section id="analytics-section" class="admin-section" style="display:none">
                 <h2>Community Analytics</h2>
                 <p class="analytics-description">
@@ -149,6 +231,192 @@
                         <p class="analytics-caption">Approved resident accounts</p>
                     </article>
                 </div>
+            </section>
+            <section id="attendance-section" class="admin-section" style="display:none">
+                <h2>Recent Activity</h2>
+                <div class="analytics-grid attendance-summary-grid">
+                    <article class="analytics-card">
+                        <h3>Today</h3>
+                        <p class="analytics-value">{{ attendance_dashboard.summary.today_checkins or 0 }}</p>
+                        <p class="analytics-caption">Check-ins</p>
+                    </article>
+                    <article class="analytics-card">
+                        <h3>Last 7 Days</h3>
+                        <p class="analytics-value">{{ attendance_dashboard.summary.last_7_days_checkins or 0 }}</p>
+                        <p class="analytics-caption">Check-ins this week</p>
+                    </article>
+                    <article class="analytics-card">
+                        <h3>Last 30 Days</h3>
+                        <p class="analytics-value">{{ attendance_dashboard.summary.last_30_days_checkins or 0 }}</p>
+                        <p class="analytics-caption">Check-ins</p>
+                    </article>
+                </div>
+
+                <div class="attendance-filters">
+                    <h3>Filter activity</h3>
+                    {% if attendance_filter_error %}
+                    <p class="attendance-filter-error" role="alert">
+                        {{ attendance_filter_error }}
+                    </p>
+                    {% endif %}
+                    <form method="GET" action="{{ url_for('admin') }}#attendance-section">
+                        <input
+                            type="hidden"
+                            name="amenity"
+                            value="{{ attendance_dashboard.selected_amenity or '' }}">
+                        <div class="attendance-date-controls">
+                            <label for="attendance-period">Date range</label>
+                            <select
+                                id="attendance-period"
+                                name="period"
+                                onchange="toggleCustomAttendanceDates()">
+                                <option value="today" {% if attendance_dashboard.period == "today" %}selected{% endif %}>Today</option>
+                                <option value="last_7_days" {% if attendance_dashboard.period == "last_7_days" %}selected{% endif %}>Last 7 Days</option>
+                                <option value="last_30_days" {% if attendance_dashboard.period == "last_30_days" %}selected{% endif %}>Last 30 Days</option>
+                                <option value="custom" {% if attendance_dashboard.period == "custom" %}selected{% endif %}>Custom</option>
+                            </select>
+                            <div id="custom-attendance-dates" class="custom-attendance-dates">
+                                <label for="attendance-start-date">From</label>
+                                <input
+                                    id="attendance-start-date"
+                                    name="start_date"
+                                    type="date"
+                                    value="{{ attendance_dashboard.start_date }}">
+                                <label for="attendance-end-date">To</label>
+                                <input
+                                    id="attendance-end-date"
+                                    name="end_date"
+                                    type="date"
+                                    value="{{ attendance_dashboard.end_date }}">
+                            </div>
+                            <button type="submit" class="attendance-apply-filter">Apply dates</button>
+                        </div>
+                    </form>
+
+                    <div class="amenity-filter-chips" aria-label="Filter by amenity">
+                        <span>Filter:</span>
+                        <a
+                            class="amenity-filter-chip {% if not attendance_dashboard.selected_amenity %}is-selected{% endif %}"
+                            href="{{ url_for('admin', period=attendance_dashboard.period, start_date=attendance_dashboard.start_date, end_date=attendance_dashboard.end_date, amenity='') }}#attendance-section">
+                            All
+                        </a>
+                        {% for amenity in attendance_dashboard.amenities %}
+                        <a
+                            class="amenity-filter-chip {% if attendance_dashboard.selected_amenity == amenity.amenity_name %}is-selected{% endif %}"
+                            href="{{ url_for('admin', period=attendance_dashboard.period, start_date=attendance_dashboard.start_date, end_date=attendance_dashboard.end_date, amenity=amenity.amenity_name) }}#attendance-section">
+                            {% if "pool" in amenity.amenity_name|lower %}Pool
+                            {% elif "tenn" in amenity.amenity_name|lower %}TT
+                            {% else %}{{ amenity.amenity_name|title }}
+                            {% endif %}
+                        </a>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <div class="attendance-insights-grid">
+                    <article class="attendance-insight-card">
+                        <h3>
+                            Who uses
+                            {% if attendance_dashboard.selected_amenity %}
+                            {{ attendance_dashboard.selected_amenity|title }}
+                            {% else %}
+                            the amenities
+                            {% endif %}
+                            most?
+                        </h3>
+                        {% if attendance_dashboard.most_active_residents %}
+                        <div class="table-scroll">
+                            <table class="resident-table">
+                                <thead>
+                                    <tr><th>Resident</th><th>Flat</th><th>Check-ins</th></tr>
+                                </thead>
+                                <tbody>
+                                    {% for resident in attendance_dashboard.most_active_residents %}
+                                    <tr>
+                                        <td>{{ resident.name }}</td>
+                                        <td>{{ resident.flat }}</td>
+                                        <td>{{ resident.checkins }}</td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        {% else %}
+                        <p class="attendance-empty-state">No check-ins in this date range.</p>
+                        {% endif %}
+                    </article>
+                    <article class="attendance-insight-card">
+                        <h3>Which amenities are underutilized?</h3>
+                        <p class="analytics-caption">Ranked by check-ins in the selected date range.</p>
+                        {% if attendance_dashboard.underutilized_amenities %}
+                        <ul class="underutilized-list">
+                            {% for amenity in attendance_dashboard.underutilized_amenities %}
+                            <li>
+                                <span>{{ amenity.amenity_name|title }}</span>
+                                <strong>{{ amenity.checkins }} check-ins</strong>
+                            </li>
+                            {% endfor %}
+                        </ul>
+                        {% else %}
+                        <p class="attendance-empty-state">No amenities are configured.</p>
+                        {% endif %}
+                    </article>
+                </div>
+
+                <section class="attendance-results">
+                    <h3>Who is currently inside?</h3>
+                    {% if attendance_dashboard.currently_inside %}
+                    <div class="table-scroll">
+                        <table class="resident-table">
+                            <thead>
+                                <tr><th>Resident</th><th>Flat</th><th>Amenity</th><th>Checked in</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for resident in attendance_dashboard.currently_inside %}
+                                <tr>
+                                    <td>{{ resident.name }}</td>
+                                    <td>{{ resident.flat }}</td>
+                                    <td>{{ resident.purpose }}</td>
+                                    <td>{{ resident.date }} {{ resident.in_time }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <p class="attendance-empty-state">No one is currently checked in.</p>
+                    {% endif %}
+                </section>
+
+                <section class="attendance-results">
+                    <h3>Filtered check-in activity</h3>
+                    {% if attendance_dashboard.recent_activity %}
+                    <div class="table-scroll">
+                        <table class="resident-table">
+                            <thead>
+                                <tr>
+                                    <th>Resident</th><th>Flat</th><th>Amenity</th>
+                                    <th>Date</th><th>In</th><th>Out</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for activity in attendance_dashboard.recent_activity %}
+                                <tr>
+                                    <td>{{ activity.name }}</td>
+                                    <td>{{ activity.flat }}</td>
+                                    <td>{{ activity.purpose }}</td>
+                                    <td>{{ activity.date }}</td>
+                                    <td>{{ activity.in_time }}</td>
+                                    <td>{{ activity.out_time or "-" }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <p class="attendance-empty-state">No activity matches these filters.</p>
+                    {% endif %}
+                </section>
             </section>
             <section id="announcements-section" class="admin-section" style="display:none">
                 <h2>Community Announcement</h2>
@@ -192,7 +460,7 @@
 
                 {% if announcement %}
                 <div class="current-announcement">
-                    <h3>Currently displayed</h3>
+                    <h3>🟢 Currently Live</h3>
                     <h4>{{ announcement.title }}</h4>
                     <p>{{ announcement.message }}</p>
                     <small>Published: {{ announcement.created_at }}</small>
@@ -228,11 +496,20 @@ function showSection(name) {
     }
 }
 
+function toggleCustomAttendanceDates() {
+    const isCustom = document.getElementById("attendance-period").value === "custom";
+    const dateFields = document.getElementById("custom-attendance-dates");
+    dateFields.style.display = isCustom ? "flex" : "none";
+    document.getElementById("attendance-start-date").required = isCustom;
+    document.getElementById("attendance-end-date").required = isCustom;
+}
+
 const initialSection = window.location.hash.slice(1);
 if (initialSection.endsWith("-section")) {
     showSection(initialSection.slice(0, -"-section".length));
 } else if (document.querySelector(".announcement-error")) {
     showSection("announcements");
 }
+toggleCustomAttendanceDates();
 </script>
 </html>
