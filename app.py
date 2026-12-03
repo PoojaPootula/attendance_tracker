@@ -1,4 +1,4 @@
-from flask import Flask, request, render_template, redirect, session
+from flask import Flask, request, render_template, redirect, session, url_for
 from openpyxl import Workbook, load_workbook
 from datetime import datetime
 from dateutil.relativedelta import relativedelta
@@ -79,7 +79,7 @@ def authenticate_user(mobile, password):
 
     try:
         cursor.execute("""
-            SELECT resident_id, name, flat, password
+            SELECT resident_id, name, flat, password, is_admin
             FROM residents
             WHERE mobile = %s AND status = 'approved'
         """, (mobile,))
@@ -276,6 +276,90 @@ def get_pending_residents():
 
     return residents
 
+def get_admin_analytics():
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+
+    cursor.execute("""
+        SELECT
+            (
+                SELECT COUNT(*)
+                FROM attendance
+                WHERE `date` = CURDATE()
+            ) AS todays_checkins,
+            (
+                SELECT purpose
+                FROM attendance
+                GROUP BY purpose
+                ORDER BY COUNT(*) DESC, purpose ASC
+                LIMIT 1
+            ) AS most_popular_amenity,
+            (
+                SELECT COUNT(*)
+                FROM residents
+                WHERE status = 'approved'
+            ) AS active_residents
+    """)
+
+    analytics = cursor.fetchone()
+
+    cursor.close()
+    conn.close()
+
+    return analytics
+
+def get_current_announcement():
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+
+    cursor.execute("""
+        SELECT announcement_id, title, message, created_by, created_at
+        FROM announcements
+        WHERE active = TRUE
+        ORDER BY created_at DESC, announcement_id DESC
+        LIMIT 1
+    """)
+
+    announcement = cursor.fetchone()
+
+    cursor.close()
+    conn.close()
+
+    return announcement
+
+def save_announcement(title, message, created_by):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        UPDATE announcements
+        SET active = FALSE
+        WHERE active = TRUE
+    """)
+
+    cursor.execute("""
+        INSERT INTO announcements (title, message, created_by, active)
+        VALUES (%s, %s, %s, TRUE)
+    """, (title, message, created_by))
+
+    conn.commit()
+    cursor.close()
+    conn.close()
+
+def clear_announcement():
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        UPDATE announcements
+        SET active = FALSE
+        WHERE active = TRUE
+    """)
+
+    conn.commit()
+    cursor.close()
+    conn.close()
+
 def get_amenity_details(amenity_id):
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
@@ -438,6 +522,7 @@ def home():
     logged_in_user = session.get('name')
     logged_in_flat = session.get('flat')
     resident_id=session.get('resident_id')
+    announcement = get_current_announcement()
 
     max_capacity = get_max_capacities()
     capacity_map = {item['amenity_name']: item['max_capacity'] for item in max_capacity}
@@ -464,7 +549,8 @@ def home():
         logged_in_user=logged_in_user,
         logged_in_flat=logged_in_flat,
         recent_activity=activities,
-        family_members=family_members
+        family_members=family_members,
+        announcement=announcement
     )
 
 @app.route('/select-member', methods=['POST'])
@@ -619,6 +705,7 @@ def login():
         session['resident_id'] = user['resident_id']
         session['name'] = user['name']
         session['flat'] = user['flat']
+        session["is_admin"] = user["is_admin"]
 
         return redirect('/')
 
@@ -636,10 +723,73 @@ def profile():
         resident=resident,
         family_members=family_members
     )
+@app.route('/admin')
+def admin():
 
+    if not session.get("is_admin"):
+        return redirect('/')
 
+    residents = get_pending_residents()
+    analytics = get_admin_analytics()
+    announcement = get_current_announcement()
+
+    return render_template(
+        'admin.html',
+        residents=residents,
+        analytics=analytics,
+        announcement=announcement,
+        announcement_title_value=announcement["title"] if announcement else "",
+        announcement_message_value=announcement["message"] if announcement else ""
+    )
+
+@app.route('/admin/announcements', methods=['POST'])
+def publish_announcement():
+    if not session.get("is_admin"):
+        return redirect('/')
+
+    title = request.form.get("title", "").strip()
+    message = request.form.get("message", "").strip()
+    announcement_errors = []
+
+    if not title:
+        announcement_errors.append("Enter an announcement title.")
+    elif len(title) > 200:
+        announcement_errors.append("The title must be 200 characters or fewer.")
+
+    if not message:
+        announcement_errors.append("Enter an announcement message.")
+    elif len(message) > 500:
+        announcement_errors.append("The message must be 500 characters or fewer.")
+
+    if announcement_errors:
+        announcement = get_current_announcement()
+        return render_template(
+            'admin.html',
+            residents=get_pending_residents(),
+            analytics=get_admin_analytics(),
+            announcement=announcement,
+            announcement_title_value=title,
+            announcement_message_value=message,
+            announcement_errors=announcement_errors
+        ), 400
+
+    save_announcement(title, message, session.get("resident_id"))
+    return redirect(url_for('admin') + '#announcements-section')
+
+@app.route('/admin/announcements/clear', methods=['POST'])
+def remove_announcement():
+    if not session.get("is_admin"):
+        return redirect('/')
+
+    clear_announcement()
+    return redirect(url_for('admin') + '#announcements-section')
+
+@app.route('/admin/residents')
 @app.route('/pending-residents')
 def pending_residents():
+    if not session.get("is_admin"):
+        return redirect('/')
+
     residents = get_pending_residents()
 
     return render_template(
@@ -650,9 +800,12 @@ def pending_residents():
 
 @app.route('/approve-resident/<resident_id>', methods=['POST'])
 def approve_resident_route(resident_id):
+    if not session.get("is_admin"):
+        return redirect('/')
+
     approve_resident(resident_id)
 
-    return redirect('/pending-residents')
+    return redirect(url_for('admin') + '#residents-section')
 
 
 @app.route('/attendance', methods=['GET', 'POST'])

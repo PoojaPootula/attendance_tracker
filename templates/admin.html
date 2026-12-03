@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <title>Avenly Admin</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+
+</head>
+
+<body>
+
+    <div class="content">
+
+        <!-- HEADER -->
+
+        <div class="hero">
+
+            <h1>⚙️ Admin Dashboard</h1>
+
+            <p>
+                Manage amenities, residents and community updates.
+            </p>
+
+        </div>
+
+        <!-- ADMIN MENU -->
+
+        <div class="occupancy-container">
+
+            <a class="occupancy-card admin-card-link"
+                href="#residents-section"
+                aria-controls="residents-section"
+                data-section="residents"
+                onclick="showSection('residents')">
+
+                <h1>👥</h1>
+
+                <h2>Residents</h2>
+
+                <p>
+                    Pending approvals and resident management
+                </p>
+
+            </a>
+
+            <div class="occupancy-card">
+
+                <h1>🏢</h1>
+
+                <h2>Societies</h2>
+
+                <p>
+                    Manage societies and flats
+                </p>
+
+            </div>
+
+            <div class="occupancy-card">
+
+                <h1>🏋</h1>
+
+                <h2>Amenities</h2>
+
+                <p>
+                    Capacity and amenity settings
+                </p>
+
+            </div>
+
+            <a class="occupancy-card admin-card-link"
+                href="#analytics-section"
+                aria-controls="analytics-section"
+                data-section="analytics"
+                onclick="showSection('analytics')">
+
+                <h1>📈</h1>
+
+                <h2>Analytics</h2>
+
+                <p>
+                    Usage and occupancy trends
+                </p>
+
+            </a>
+
+            <a class="occupancy-card admin-card-link"
+                href="#announcements-section"
+                aria-controls="announcements-section"
+                data-section="announcements"
+                onclick="showSection('announcements')">
+
+                <h1>📢</h1>
+
+                <h2>Announcements</h2>
+
+                <p>
+                    Create community updates
+                </p>
+
+            </a>
+
+            <div class="occupancy-card">
+
+                <h1>📄</h1>
+
+                <h2>Attendance Logs</h2>
+
+                <p>
+                    Search attendance history
+                </p>
+
+            </div>
+
+        </div>
+
+        <div class="admin-sections">
+            <section id="residents-section" class="admin-section" style="display:none">
+                <h2>Pending Resident Approvals</h2>
+                {% include "partials/pending_residents_table.html" %}
+            </section>
+
+            <section id="amenities-section" class="admin-section" style="display:none"></section>
+            <section id="analytics-section" class="admin-section" style="display:none">
+                <h2>Community Analytics</h2>
+                <p class="analytics-description">
+                    Attendance activity and approved resident accounts.
+                </p>
+                <div class="analytics-grid">
+                    <article class="analytics-card">
+                        <h3>Today's Check-ins</h3>
+                        <p class="analytics-value">{{ analytics.todays_checkins or 0 }}</p>
+                        <p class="analytics-caption">Recorded today</p>
+                    </article>
+                    <article class="analytics-card">
+                        <h3>Most Popular Amenity</h3>
+                        <p class="analytics-value">
+                            {{ analytics.most_popular_amenity or "No check-ins yet" }}
+                        </p>
+                        <p class="analytics-caption">Based on all-time check-ins</p>
+                    </article>
+                    <article class="analytics-card">
+                        <h3>Total Active Residents</h3>
+                        <p class="analytics-value">{{ analytics.active_residents or 0 }}</p>
+                        <p class="analytics-caption">Approved resident accounts</p>
+                    </article>
+                </div>
+            </section>
+            <section id="announcements-section" class="admin-section" style="display:none">
+                <h2>Community Announcement</h2>
+                <p class="announcement-description">
+                    Publish one current notice. A new notice replaces the previous one.
+                </p>
+
+                {% if announcement_errors %}
+                <div class="announcement-error" role="alert">
+                    {% for error in announcement_errors %}
+                    <p>{{ error }}</p>
+                    {% endfor %}
+                </div>
+                {% endif %}
+
+                <form method="POST" action="{{ url_for('publish_announcement') }}">
+                    <label class="announcement-field-label" for="announcement-title">
+                        Announcement title
+                    </label>
+                    <input
+                        id="announcement-title"
+                        name="title"
+                        type="text"
+                        maxlength="200"
+                        value="{{ announcement_title_value }}"
+                        required>
+                    <label class="announcement-field-label" for="announcement-message">
+                        Message for residents
+                    </label>
+                    <textarea
+                        id="announcement-message"
+                        name="message"
+                        rows="4"
+                        maxlength="500"
+                        required>{{ announcement_message_value }}</textarea>
+                    <div class="announcement-form-footer">
+                        <small>Title: up to 200 characters. Message: up to 500 characters.</small>
+                        <button class="publish-announcement" type="submit">Publish Notice</button>
+                    </div>
+                </form>
+
+                {% if announcement %}
+                <div class="current-announcement">
+                    <h3>Currently displayed</h3>
+                    <h4>{{ announcement.title }}</h4>
+                    <p>{{ announcement.message }}</p>
+                    <small>Published: {{ announcement.created_at }}</small>
+                    <form method="POST" action="{{ url_for('remove_announcement') }}">
+                        <button class="clear-announcement" type="submit">Clear Notice</button>
+                    </form>
+                </div>
+                {% endif %}
+            </section>
+        </div>
+    </div>
+
+</body>
+<script>
+function showSection(name) {
+    document.querySelectorAll(".admin-section").forEach((section) => {
+        section.style.display = "none";
+    });
+
+    document.querySelectorAll("[data-section]").forEach((card) => {
+        const isSelected = card.dataset.section === name;
+        card.classList.toggle("is-selected", isSelected);
+        if (isSelected) {
+            card.setAttribute("aria-current", "location");
+        } else {
+            card.removeAttribute("aria-current");
+        }
+    });
+
+    const section = document.getElementById(name + "-section");
+    if (section) {
+        section.style.display = "block";
+    }
+}
+
+const initialSection = window.location.hash.slice(1);
+if (initialSection.endsWith("-section")) {
+    showSection(initialSection.slice(0, -"-section".length));
+} else if (document.querySelector(".announcement-error")) {
+    showSection("announcements");
+}
+</script>
+</html>

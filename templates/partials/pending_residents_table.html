@@ -1,0 +1,37 @@
+<div class="table-scroll">
+    <table class="resident-table">
+        <thead>
+            <tr>
+                <th scope="col">Resident ID</th>
+                <th scope="col">Name</th>
+                <th scope="col">Flat</th>
+                <th scope="col">Mobile</th>
+                <th scope="col">Type</th>
+                <th scope="col">Status</th>
+                <th scope="col">Action</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for resident in residents %}
+            <tr>
+                <td>{{ resident.resident_id }}</td>
+                <td>{{ resident.name }}</td>
+                <td>{{ resident.flat }}</td>
+                <td>{{ resident.mobile }}</td>
+                <td>{{ resident.resident_type }}</td>
+                <td><span class="resident-status">{{ resident.status }}</span></td>
+                <td>
+                    <form method="POST"
+                        action="{{ url_for('approve_resident_route', resident_id=resident.resident_id) }}">
+                        <button class="approve-button" type="submit">Approve</button>
+                    </form>
+                </td>
+            </tr>
+            {% else %}
+            <tr>
+                <td class="empty-residents" colspan="7">No pending resident approvals.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>

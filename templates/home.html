@@ -16,16 +16,18 @@
     <div class="content">
         <div class="navbar">
             <div class="nav-left">
-                <a href="/">
-                    avenly</a>
+                <a href="/">avenly</a>
             </div>
             <div class="nav-right">
                 <a href="/">Home</a>
                 {% if not logged_in_user %}
-                <a href="/register">Register</a>
-                <a href="/login">Login</a>
+                    <a href="/register">Register</a>
+                    <a href="/login">Login</a>
                 {% else %}
-                <a href="#" onclick="openProfile()">{{ logged_in_user }}</a>
+                    <a href="#" onclick="openProfile()">{{ logged_in_user }}</a>
+                    {% if session.get("is_admin") %}
+                        <a href="/admin">Admin</a>
+                    {% endif %}
                 {% endif %}
             </div>
         </div>
@@ -33,6 +35,17 @@
             <h1>🏢 Ivy Apartments</h1>
             <p> Live. Play. Connect. </p>
         </div>
+        {% if announcement %}
+        <section class="announcement-banner" aria-label="Community announcement">
+            <span class="announcement-label">📢 Notice</span>
+            <div class="announcement-ticker" aria-live="off">
+                <div class="announcement-track">
+                    <span><strong>{{ announcement.title }}:</strong> {{ announcement.message }}</span>
+                    <span aria-hidden="true"><strong>{{ announcement.title }}:</strong> {{ announcement.message }}</span>
+                </div>
+            </div>
+        </section>
+        {% endif %}
         <!-- PROFILE SIDEBAR -->
 
         <div id="profileSidebar" class="profile-sidebar">

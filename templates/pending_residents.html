@@ -1,41 +1,18 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>Pending Residents</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Pending Resident Approvals</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 <body>
-
-<h2>Pending Resident Approvals</h2>
-
-<table border="1">
-
-    <tr>
-        <th>Resident ID</th>
-        <th>Name</th>
-        <th>Flat</th>
-        <th>Mobile</th>
-        <th>Type</th>
-        <th>Status</th>
-        <th>Action</th>
-    </tr>
-
-    {% for resident in residents %}
-    <tr>
-        <td>{{ resident.resident_id }}</td>
-        <td>{{ resident.name }}</td>
-        <td>{{ resident.flat }}</td>
-        <td>{{ resident.mobile }}</td>
-        <td>{{ resident.resident_type }}</td>
-        <td>{{ resident.status }}</td>
-        <td>
-            <form method="POST" action="/approve-resident/{{ resident.resident_id }}">
-                <button type="submit"> Approve </button>
-            </form>
-        </td>
-    </tr>
-    {% endfor %}
-
-</table>
-
+    <main class="content">
+        <section class="admin-section">
+            <h1>Pending Resident Approvals</h1>
+            <a class="admin-back-link" href="{{ url_for('admin') }}">Back to Admin Dashboard</a>
+            {% include "partials/pending_residents_table.html" %}
+        </section>
+    </main>
 </body>
 </html>
