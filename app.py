@@ -3,7 +3,12 @@ from openpyxl import Workbook, load_workbook
 from datetime import datetime
 from dateutil.relativedelta import relativedelta
 from dotenv import load_dotenv
-import os, mysql.connector, uuid
+from werkzeug.security import check_password_hash, generate_password_hash
+import hmac
+import os
+import re
+import mysql.connector
+import uuid
 
 load_dotenv()
 
@@ -31,22 +36,81 @@ def get_last_n_months(n):
 
     return months
 
-def authenticate_user(mobile, password):
+def is_password_hash(stored_password):
+    parts = stored_password.split("$")
+    return (
+        len(parts) == 3
+        and parts[0].split(":", 1)[0] in {"scrypt", "pbkdf2"}
+    )
 
+
+def verify_password(stored_password, password):
+    if is_password_hash(stored_password):
+        return check_password_hash(stored_password, password)
+
+    # Legacy accounts stored plaintext passwords before password hashing.
+    return hmac.compare_digest(stored_password, password)
+
+
+def password_strength_error(password):
+    if len(password) < 12:
+        return "Use at least 12 characters for your password."
+    if len(password) > 128:
+        return "Your password must be 128 characters or fewer."
+
+    character_types = (
+        re.search(r"[a-z]", password),
+        re.search(r"[A-Z]", password),
+        re.search(r"[0-9]", password),
+        re.search(r"[^A-Za-z0-9]", password),
+    )
+    if sum(match is not None for match in character_types) < 3:
+        return (
+            "Include at least 3 of these: lowercase letters, uppercase "
+            "letters, numbers, and symbols."
+        )
+
+    return None
+
+
+def authenticate_user(mobile, password):
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
 
-    cursor.execute("""
-        SELECT * FROM residents
-        WHERE mobile = %s AND password = %s AND status = 'approved'
-    """, (mobile, password))
+    try:
+        cursor.execute("""
+            SELECT resident_id, name, flat, password
+            FROM residents
+            WHERE mobile = %s AND status = 'approved'
+        """, (mobile,))
+        users = cursor.fetchall()
+    finally:
+        cursor.close()
+        conn.close()
 
-    user = cursor.fetchone()
+    for user in users:
+        stored_password = user["password"]
+        if not stored_password or not verify_password(stored_password, password):
+            continue
 
-    cursor.close()
-    conn.close()
+        if not is_password_hash(stored_password):
+            upgraded_hash = generate_password_hash(password)
+            upgrade_conn = get_db_connection()
+            upgrade_cursor = upgrade_conn.cursor()
+            try:
+                upgrade_cursor.execute("""
+                    UPDATE residents
+                    SET password = %s
+                    WHERE resident_id = %s AND password = %s
+                """, (upgraded_hash, user["resident_id"], stored_password))
+                upgrade_conn.commit()
+            finally:
+                upgrade_cursor.close()
+                upgrade_conn.close()
 
-    return user
+        return user
+
+    return None
 
 def approve_resident(resident_id):
 
@@ -456,16 +520,48 @@ def register():
     if request.method == "GET":
         return render_template("register.html")
 
-    name = request.form.get("name")
-    flat = request.form.get("flat")
-    mobile = request.form.get("mobile")
+    name = request.form.get("name", "").strip()
+    flat = request.form.get("flat", "").strip()
+    mobile = request.form.get("mobile", "").strip()
     password = request.form.get("password")
-    resident_type = request.form.get("resident_type")
+    resident_type = request.form.get("resident_type", "").strip()
+    errors = []
 
-    if not all([name, flat, mobile, password, resident_type]):
-        return "Please fill all fields", 400
+    if not name:
+        errors.append("Enter your full name.")
+    elif len(name) > 100:
+        errors.append("Your name must be 100 characters or fewer.")
+
+    if not flat:
+        errors.append("Enter your flat number.")
+    elif len(flat) > 20:
+        errors.append("Your flat number must be 20 characters or fewer.")
+
+    if not re.fullmatch(r"[0-9]{7,15}", mobile):
+        errors.append("Enter a mobile number with 7 to 15 digits.")
+
+    if password is None:
+        errors.append("Enter a password.")
+    else:
+        password_error = password_strength_error(password)
+        if password_error:
+            errors.append(password_error)
+
+    if resident_type not in {"Owner", "Tenant"}:
+        errors.append("Choose Owner or Tenant as your resident type.")
+
+    if errors:
+        return render_template(
+            "register.html",
+            errors=errors,
+            name=name,
+            flat=flat,
+            mobile=mobile,
+            resident_type=resident_type,
+        ), 400
 
     resident_id = str(uuid.uuid4())[:8].upper()
+    password_hash = generate_password_hash(password)
 
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -492,7 +588,7 @@ def register():
         name,
         flat,
         mobile,
-        password,
+        password_hash,
         resident_type,
         "pending",
         1

@@ -86,6 +86,7 @@ CREATE TABLE `residents` (
   `name` varchar(100) NOT NULL,
   `flat` varchar(20) NOT NULL,
   `mobile` varchar(15) DEFAULT NULL,
+  `password` varchar(255) DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `resident_type` varchar(20) DEFAULT NULL,
   `status` varchar(20) DEFAULT 'pending',
@@ -100,7 +101,7 @@ CREATE TABLE `residents` (
 
 LOCK TABLES `residents` WRITE;
 /*!40000 ALTER TABLE `residents` DISABLE KEYS */;
-INSERT INTO `residents` VALUES ('558FC1E6','Neelesh','E8-108','9876543210','2026-11-28 13:47:23','Owner','approved',1),('55D14C6C','Neelesh','E8-108','9876543210','2026-11-28 13:49:59','Owner','pending',1),('A9EABF27','Varalakshmi','E8/107','9876543210','2026-11-29 06:52:51','Tenant','approved',1),('BFAF1CCE','Varalakshmi','E8/107','9876543210','2026-11-29 06:54:01','Tenant','pending',1),('D562A217','Varalakshmi','E8/107','9876543210','2026-11-29 06:53:53','Tenant','pending',1),('M001','Pooja','A-602','9876543210','2026-11-28 08:01:13',NULL,'pending',1),('M002','Harikrishna','A-602','9876543210','2026-11-28 08:01:36',NULL,'approved',1),('M003','Avyukth','A-602','9876543210','2026-11-28 08:01:46',NULL,'pending',1),('M004','Sanyukth','A-602','9876543210','2026-11-28 08:01:56',NULL,'pending',1);
+INSERT INTO `residents` (`resident_id`,`name`,`flat`,`mobile`,`created_at`,`resident_type`,`status`,`society_id`) VALUES ('558FC1E6','Neelesh','E8-108','9876543210','2026-11-28 13:47:23','Owner','approved',1),('55D14C6C','Neelesh','E8-108','9876543210','2026-11-28 13:49:59','Owner','pending',1),('A9EABF27','Varalakshmi','E8/107','9876543210','2026-11-29 06:52:51','Tenant','approved',1),('BFAF1CCE','Varalakshmi','E8/107','9876543210','2026-11-29 06:54:01','Tenant','pending',1),('D562A217','Varalakshmi','E8/107','9876543210','2026-11-29 06:53:53','Tenant','pending',1),('M001','Pooja','A-602','9876543210','2026-11-28 08:01:13',NULL,'pending',1),('M002','Harikrishna','A-602','9876543210','2026-11-28 08:01:36',NULL,'approved',1),('M003','Avyukth','A-602','9876543210','2026-11-28 08:01:46',NULL,'pending',1),('M004','Sanyukth','A-602','9876543210','2026-11-28 08:01:56',NULL,'pending',1);
 /*!40000 ALTER TABLE `residents` ENABLE KEYS */;
 UNLOCK TABLES;
 
