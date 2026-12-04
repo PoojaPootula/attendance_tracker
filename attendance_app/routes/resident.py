@@ -22,6 +22,13 @@ from .. import database, services
 
 bp = Blueprint("resident", __name__)
 
+
+def _redirect_after_family_checkin(amenity_id=None):
+    if request.form.get("qr_flow") == "1" and amenity_id is not None:
+        return redirect(url_for("attendance.qr_checkin", amenity_id=amenity_id))
+    return redirect("/")
+
+
 @bp.route('/')
 def home():
     months = services.get_last_n_months(n=12)
@@ -230,35 +237,57 @@ def family_checkin():
     resident_id = session.get("resident_id")
     action = request.form.get("action")
 
+    if action not in ("in", "out"):
+        flash("Select a valid check-in or check-out action.", "error")
+        return _redirect_after_family_checkin()
+
     try:
         amenity_id = int(amenity_id_value) if amenity_id_value else None
     except ValueError:
         flash("Select a valid amenity.", "error")
-        return redirect("/")
+        return _redirect_after_family_checkin()
+
+    if not resident_id:
+        if request.form.get("qr_flow") == "1" and amenity_id is not None:
+            return redirect(url_for(
+                "auth.login",
+                next=url_for("attendance.qr_checkin", amenity_id=amenity_id),
+            ))
+        return redirect(url_for("auth.login"))
 
     if amenity_id is not None:
         amenity = services.get_amenity_details(amenity_id)
         if amenity is None:
             flash("This amenity is not available.", "error")
-            return redirect("/")
+            return _redirect_after_family_checkin(amenity_id)
         amenity_name = amenity["amenity_name"]
 
     if action == "in":
         checkin_error = services.get_amenity_checkin_error(amenity_name, amenity_id)
         if checkin_error:
             flash(checkin_error, "error")
-            return redirect("/")
+            return _redirect_after_family_checkin(amenity_id)
         if amenity_id is None:
             amenity_id = services.get_active_amenity_id(amenity_name)
         if amenity_id is None:
             flash("This amenity is not available.", "error")
-            return redirect("/")
+            return _redirect_after_family_checkin()
 
     resident = services.get_resident_details(resident_id)
+    if resident is None:
+        session.pop("resident_id", None)
+        return redirect(url_for("auth.login"))
+
     flat = resident["flat"]
     member_id = resident["resident_id"]
-
-    print(request.form)
+    if selected_member != "Me" and action == "in":
+        family_names = {
+            member["member_name"]
+            for member in services.get_family_members(resident_id)
+        }
+        if selected_member not in family_names:
+            flash("Select a valid household member.", "error")
+            return _redirect_after_family_checkin(amenity_id)
 
     if selected_member == "Me":
         name = resident["name"]
@@ -275,7 +304,7 @@ def family_checkin():
         )
         if any(member["name"] == name for member in active_members):
             flash("That family member is already checked in to this amenity.", "error")
-            return redirect("/")
+            return _redirect_after_family_checkin(amenity_id)
         row = [
             name,
             flat,
@@ -297,10 +326,10 @@ def family_checkin():
                 "That family member is not currently checked in to this amenity.",
                 "error",
             )
-            return redirect("/")
+            return _redirect_after_family_checkin(amenity_id)
         services.update_out_time(now.time(), member_id, amenity_name, name, amenity_id)
 
-    return redirect("/")
+    return _redirect_after_family_checkin(amenity_id)
 
 @bp.route('/profile')
 def profile():

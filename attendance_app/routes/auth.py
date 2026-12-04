@@ -42,6 +42,9 @@ def login():
             user.get("is_admin", False) or session["is_super_admin"]
         )
 
+        next_url = request.args.get("next", "")
+        if next_url.startswith("/") and not next_url.startswith("//"):
+            return redirect(next_url)
         return redirect('/')
 
     return "Invalid Credentials!", 401

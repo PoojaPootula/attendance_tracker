@@ -1,4 +1,5 @@
 from datetime import datetime
+from io import BytesIO
 import os
 import re
 import smtplib
@@ -6,6 +7,7 @@ import uuid
 
 from flask import (
     Blueprint,
+    Response,
     current_app,
     flash,
     jsonify,
@@ -15,6 +17,8 @@ from flask import (
     session,
     url_for,
 )
+import qrcode
+from qrcode.image.svg import SvgPathImage
 from werkzeug.security import generate_password_hash
 
 from .. import database, services
@@ -82,6 +86,33 @@ def admin():
         attendance_filter_error=" ".join(attendance_filter_errors),
         announcement_title_value=announcement["title"] if announcement else "",
         announcement_message_value=announcement["message"] if announcement else ""
+    )
+
+@bp.route('/admin/amenities/<int:amenity_id>/qr.svg')
+def amenity_qr_code(amenity_id):
+    if not session.get("is_admin"):
+        return redirect('/')
+
+    amenity = services.get_amenity_details(amenity_id)
+    if amenity is None:
+        return "Amenity not found", 404
+
+    base_url = current_app.config.get("PUBLIC_BASE_URL") or request.url_root.rstrip("/")
+    checkin_url = base_url + url_for(
+        "attendance.qr_checkin",
+        amenity_id=amenity_id,
+    )
+    qr_code = qrcode.QRCode(box_size=8, border=4)
+    qr_code.add_data(checkin_url)
+    qr_code.make(fit=True)
+    image = qr_code.make_image(image_factory=SvgPathImage)
+    output = BytesIO()
+    image.save(output)
+
+    return Response(
+        output.getvalue(),
+        mimetype="image/svg+xml",
+        headers={"Cache-Control": "no-store"},
     )
 
 @bp.route('/admin/societies', methods=['POST'])

@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ amenity_name }} · Avenly</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&display=swap"
+        rel="stylesheet">
+</head>
+<body>
+    <main class="auth-container qr-checkin-container">
+        <section class="auth-card qr-checkin-card">
+            <p class="qr-checkin-kicker">AMENITY ACCESS</p>
+            <h1>avenly</h1>
+            <h2>{{ amenity_name }}</h2>
+            <p class="qr-checkin-intro">Who is using this amenity?</p>
+
+            {% with messages = get_flashed_messages(with_categories=true) %}
+            {% for category, message in messages %}
+            <p class="flash-message flash-{{ category }}"
+                role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</p>
+            {% endfor %}
+            {% endwith %}
+
+            {% if checkin_error %}
+            <p class="attendance-filter-error" role="alert">{{ checkin_error }}</p>
+            {% endif %}
+
+            <section class="qr-checkin-section">
+                <h3>Check in</h3>
+                {% if available_members %}
+                <form method="POST" action="{{ url_for('resident.family_checkin') }}">
+                    <input type="hidden" name="amenity_name" value="{{ amenity_name }}">
+                    <input type="hidden" name="amenity_id" value="{{ amenity_id }}">
+                    <input type="hidden" name="action" value="in">
+                    <input type="hidden" name="qr_flow" value="1">
+                    <fieldset class="qr-member-options">
+                        <legend>Select a family member</legend>
+                        {% for member in available_members %}
+                        <label class="qr-member-option">
+                            <input type="radio" name="member" value="{{ member.value }}"
+                                {% if loop.first %}checked{% endif %} required>
+                            <span>{{ member.name }}</span>
+                        </label>
+                        {% endfor %}
+                    </fieldset>
+                    <button class="auth-btn" type="submit" {% if checkin_error %}disabled{% endif %}>
+                        Check In
+                    </button>
+                </form>
+                {% else %}
+                <p class="qr-empty-state">Everyone in your household is already checked in here.</p>
+                {% endif %}
+            </section>
+
+            <section class="qr-checkin-section">
+                <h3>Check out</h3>
+                {% if checked_in_members %}
+                <form method="POST" action="{{ url_for('resident.family_checkin') }}">
+                    <input type="hidden" name="amenity_name" value="{{ amenity_name }}">
+                    <input type="hidden" name="amenity_id" value="{{ amenity_id }}">
+                    <input type="hidden" name="action" value="out">
+                    <input type="hidden" name="qr_flow" value="1">
+                    <fieldset class="qr-member-options">
+                        <legend>Select who is leaving</legend>
+                        {% for member in checked_in_members %}
+                        <label class="qr-member-option">
+                            <input type="radio" name="member" value="{{ member.value }}"
+                                {% if loop.first %}checked{% endif %} required>
+                            <span>{{ member.name }}</span>
+                        </label>
+                        {% endfor %}
+                    </fieldset>
+                    <button class="auth-btn qr-checkout-btn" type="submit">
+                        Check Out
+                    </button>
+                </form>
+                {% else %}
+                <p class="qr-empty-state">No one in your household is checked in here.</p>
+                {% endif %}
+            </section>
+
+            <a class="qr-home-link" href="{{ url_for('resident.home') }}">Return to Home</a>
+        </section>
+    </main>
+</body>
+</html>

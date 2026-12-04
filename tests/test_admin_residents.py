@@ -10,6 +10,36 @@ class AdminResidentsRouteTests(unittest.TestCase):
         app.config["SECRET_KEY"] = "test-secret"
         self.client = app.test_client()
 
+    def test_admin_can_get_an_svg_qr_for_the_public_amenity_checkin_url(self):
+        with self.client.session_transaction() as session:
+            session["is_admin"] = True
+
+        qr = Mock()
+        qr.make_image.return_value.save.side_effect = lambda output: output.write(
+            b"<svg xmlns='http://www.w3.org/2000/svg'></svg>"
+        )
+        previous_base_url = app.config.get("PUBLIC_BASE_URL", "")
+        app.config["PUBLIC_BASE_URL"] = "https://avenly.example"
+        try:
+            with patch(
+                "attendance_app.services.get_amenity_details",
+                return_value={"amenity_id": 3, "amenity_name": "Gym"},
+            ), patch(
+                "attendance_app.routes.admin.qrcode.QRCode",
+                return_value=qr,
+            ) as qr_factory:
+                response = self.client.get("/admin/amenities/3/qr.svg")
+        finally:
+            app.config["PUBLIC_BASE_URL"] = previous_base_url
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.mimetype, "image/svg+xml")
+        self.assertIn(b"<svg", response.data)
+        qr_factory.assert_called_once()
+        qr.add_data.assert_called_once_with(
+            "https://avenly.example/checkin/3"
+        )
+
     def test_attendance_dashboard_queries_filtered_activity_and_open_checkins(self):
         cursor = Mock()
         cursor.fetchall.side_effect = [
@@ -172,6 +202,8 @@ class AdminResidentsRouteTests(unittest.TestCase):
             self.assertIn(b"Capacity Management", admin_page.data)
             self.assertIn(b"Maintenance Mode", admin_page.data)
             self.assertIn(b"Current Occupancy Snapshot", admin_page.data)
+            self.assertIn(b'/admin/amenities/1/qr.svg', admin_page.data)
+            self.assertIn(b"Open QR for printing", admin_page.data)
             self.assertIn(b"Societies &amp; Flats", admin_page.data)
             self.assertIn(b"A-602", admin_page.data)
 

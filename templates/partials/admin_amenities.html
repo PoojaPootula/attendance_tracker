@@ -45,6 +45,17 @@
                                 {% endif %}
                             </p>
                         </div>
+                        <div class="amenity-qr-code">
+                            <img
+                                src="{{ url_for('admin.amenity_qr_code', amenity_id=amenity.amenity_id) }}"
+                                alt="QR code for {{ amenity.purpose }} check-in">
+                            <a
+                                href="{{ url_for('admin.amenity_qr_code', amenity_id=amenity.amenity_id) }}"
+                                target="_blank"
+                                rel="noopener">
+                                Open QR for printing
+                            </a>
+                        </div>
                         <form class="amenity-status-form" method="POST"
                             action="{{ url_for('admin.change_amenity_status', amenity_id=amenity.amenity_id) }}">
                             {% if amenity_active %}

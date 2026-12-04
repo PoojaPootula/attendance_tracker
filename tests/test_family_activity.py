@@ -17,6 +17,118 @@ class FamilyActivityTests(unittest.TestCase):
         app.config["SECRET_KEY"] = "test-secret"
         self.client = app.test_client()
 
+    def test_qr_page_shows_checkin_and_checkout_members_for_the_scanned_amenity(self):
+        with self.client.session_transaction() as session:
+            session["resident_id"] = "RESIDENT1"
+
+        with patch(
+            "attendance_app.services.get_amenity_details",
+            return_value={"amenity_id": 7, "amenity_name": "Gym"},
+        ), patch(
+            "attendance_app.services.get_resident_details",
+            return_value={"name": "Resident One"},
+        ), patch(
+            "attendance_app.services.get_family_members",
+            return_value=[{"member_name": "Child"}],
+        ), patch(
+            "attendance_app.services.get_active_members",
+            return_value=[{"name": "Resident One"}],
+        ), patch(
+            "attendance_app.services.get_amenity_checkin_error",
+            return_value=None,
+        ):
+            response = self.client.get("/checkin/7")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Who is using this amenity?", response.data)
+        self.assertIn(b'value="Child"', response.data)
+        self.assertIn(b'value="Me"', response.data)
+        self.assertIn(b'name="amenity_id" value="7"', response.data)
+        self.assertIn(b"Check in", response.data)
+        self.assertIn(b"Check out", response.data)
+
+    def test_qr_checkin_uses_existing_family_checkin_validation_and_returns_to_qr(self):
+        with self.client.session_transaction() as session:
+            session["resident_id"] = "RESIDENT1"
+
+        resident = {
+            "resident_id": "RESIDENT1",
+            "name": "Resident One",
+            "flat": "A1",
+        }
+        with patch(
+            "attendance_app.services.get_amenity_details",
+            return_value={"amenity_id": 7, "amenity_name": "Gym"},
+        ), patch(
+            "attendance_app.services.get_amenity_checkin_error",
+            return_value=None,
+        ), patch(
+            "attendance_app.services.get_resident_details",
+            return_value=resident,
+        ), patch(
+            "attendance_app.services.get_family_members",
+            return_value=[{"member_name": "Child"}],
+        ), patch(
+            "attendance_app.services.get_active_members",
+            return_value=[],
+        ), patch("attendance_app.services.write_to_sheet") as write:
+            response = self.client.post(
+                "/family-checkin",
+                data={
+                    "member": "Child",
+                    "amenity_name": "Gym",
+                    "amenity_id": "7",
+                    "action": "in",
+                    "qr_flow": "1",
+                },
+            )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.location, "/checkin/7")
+        self.assertEqual(write.call_args.args[0][0:4], [
+            "Child", "A1", "RESIDENT1", "Gym",
+        ])
+        self.assertEqual(write.call_args.args[0][6], 7)
+
+    def test_qr_page_requires_login_and_login_returns_to_local_qr_path(self):
+        response = self.client.get("/checkin/7")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.location, "/login?next=/checkin/7")
+
+        user = {
+            "resident_id": "RESIDENT1",
+            "name": "Resident One",
+            "flat": "A1",
+            "is_admin": False,
+            "is_super_admin": False,
+        }
+        with patch("attendance_app.services.authenticate_user", return_value=user):
+            login_response = self.client.post(
+                response.location,
+                data={"mobile": "1234567890", "password": "password"},
+            )
+
+        self.assertEqual(login_response.status_code, 302)
+        self.assertEqual(login_response.location, "/checkin/7")
+
+    def test_login_does_not_redirect_to_an_external_next_url(self):
+        user = {
+            "resident_id": "RESIDENT1",
+            "name": "Resident One",
+            "flat": "A1",
+            "is_admin": False,
+            "is_super_admin": False,
+        }
+        with patch("attendance_app.services.authenticate_user", return_value=user):
+            response = self.client.post(
+                "/login?next=https://example.com",
+                data={"mobile": "1234567890", "password": "password"},
+            )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.location, "/")
+
     def test_insights_aggregate_recent_usage_by_member_and_amenity(self):
         cursor = Mock()
         cursor.fetchall.return_value = [

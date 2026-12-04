@@ -7,6 +7,11 @@ contains the app factory, domain services, and route Blueprints. Admin and home
 pages are composed from Jinja partials under `templates/partials/`; their page
 scripts are in `static/js/`.
 
+The Admin **Amenities** section displays a printable QR code for each amenity.
+Set `PUBLIC_BASE_URL` to the public HTTPS app URL (for example,
+`https://avenly.onrender.com`) before printing production QR codes. If unset,
+QR codes use the current request host.
+
 Current Status
 
 ✅ Attendance Registration

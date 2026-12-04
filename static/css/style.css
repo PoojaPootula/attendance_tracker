@@ -576,6 +576,31 @@ button:disabled {
 .amenity-icon {
     font-size: 30px;
 }
+.amenity-qr-code {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 14px 0;
+    padding: 10px;
+    border: 1px solid #e5e1d8;
+    border-radius: 10px;
+    background: #ffffff;
+}
+.amenity-qr-code img {
+    display: block;
+    width: 112px;
+    height: 112px;
+    flex: 0 0 auto;
+}
+.amenity-qr-code a {
+    color: #426d4c;
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+}
+.amenity-qr-code a:hover {
+    text-decoration: underline;
+}
 .amenity-status-pill {
     display: inline-block;
     padding: 5px 11px;
@@ -1160,4 +1185,89 @@ table {
 .site-footer-tagline {
     margin-top: 5px !important;
     font-size: 13px;
+}
+.qr-checkin-container {
+    box-sizing: border-box;
+    background: linear-gradient(135deg, #f5f1eb 0%, #ede7dc 100%);
+}
+.qr-checkin-card {
+    max-width: 460px;
+    padding: 28px;
+}
+.qr-checkin-card .qr-checkin-kicker {
+    margin: 0 0 6px;
+    color: #567a5c;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+}
+.qr-checkin-card h1 {
+    margin: 0 0 4px;
+}
+.qr-checkin-card h2 {
+    margin-top: 0;
+}
+.qr-checkin-card .qr-checkin-intro {
+    margin-bottom: 20px;
+}
+.qr-checkin-section + .qr-checkin-section {
+    margin-top: 22px;
+    padding-top: 18px;
+    border-top: 1px solid #d6d0c5;
+}
+.qr-checkin-section h3 {
+    margin: 0 0 12px;
+    color: #426d4c;
+}
+.qr-member-options {
+    min-width: 0;
+    margin: 0;
+    padding: 8px 12px;
+    border: 1px solid #d6d0c5;
+    border-radius: 10px;
+}
+.qr-member-options legend {
+    padding: 0 6px;
+    color: #657365;
+    font-size: 13px;
+}
+.qr-member-option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 2px;
+    color: #353c35;
+    cursor: pointer;
+}
+.qr-member-option input[type="radio"] {
+    width: auto;
+    margin: 0;
+    padding: 0;
+    accent-color: #567a5c;
+}
+.qr-checkin-card .auth-btn {
+    margin-top: 14px;
+}
+.qr-checkin-card .auth-btn:disabled {
+    background: #a7ada7;
+    cursor: not-allowed;
+}
+.qr-checkout-btn {
+    background: #426d4c;
+}
+.qr-empty-state {
+    margin: 0 !important;
+    color: #657365 !important;
+    font-size: 14px;
+    text-align: left !important;
+}
+.qr-home-link {
+    display: inline-block;
+    margin-top: 20px;
+    color: #426d4c;
+    font-size: 14px;
+    text-decoration: none;
+}
+.qr-home-link:hover {
+    text-decoration: underline;
 }

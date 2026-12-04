@@ -149,3 +149,70 @@ def quick_checkin():
         services.update_out_time(now.time(), member_id, purpose, name, amenity_id)
 
     return redirect('/')
+
+@bp.route('/checkin/<int:amenity_id>')
+def qr_checkin(amenity_id):
+    resident_id = session.get("resident_id")
+    if not resident_id:
+        return redirect(url_for(
+            "auth.login",
+            next=url_for("attendance.qr_checkin", amenity_id=amenity_id),
+        ))
+
+    amenity = services.get_amenity_details(amenity_id)
+    if amenity is None:
+        return "Amenity not found", 404
+
+    resident = services.get_resident_details(resident_id)
+    if resident is None:
+        session.pop("resident_id", None)
+        return redirect(url_for(
+            "auth.login",
+            next=url_for("attendance.qr_checkin", amenity_id=amenity_id),
+        ))
+
+    amenity_name = amenity["amenity_name"]
+    family_members = services.get_family_members(resident_id)
+    active_members = services.get_active_members(
+        resident_id,
+        amenity_name,
+        amenity_id,
+    )
+    active_names = {member["name"] for member in active_members}
+    household_names = []
+    for name in (
+        [resident["name"]]
+        + [member["member_name"] for member in family_members]
+        + [member["name"] for member in active_members]
+    ):
+        if name and name not in household_names:
+            household_names.append(name)
+
+    def member_option(name):
+        return {
+            "name": name,
+            "value": "Me" if name == resident["name"] else name,
+        }
+
+    available_members = [
+        member_option(name)
+        for name in household_names
+        if name not in active_names
+    ]
+    checked_in_members = [
+        member_option(name)
+        for name in household_names
+        if name in active_names
+    ]
+
+    return render_template(
+        "qrcheckin.html",
+        amenity_name=amenity_name,
+        amenity_id=amenity_id,
+        available_members=available_members,
+        checked_in_members=checked_in_members,
+        checkin_error=services.get_amenity_checkin_error(
+            amenity_name,
+            amenity_id,
+        ),
+    )

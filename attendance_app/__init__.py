@@ -13,6 +13,7 @@ def create_app():
         static_folder="../static",
     )
     app.secret_key = os.getenv("SECRET_KEY")
+    app.config["PUBLIC_BASE_URL"] = os.getenv("PUBLIC_BASE_URL", "").rstrip("/")
 
     from .routes import register_blueprints
 
