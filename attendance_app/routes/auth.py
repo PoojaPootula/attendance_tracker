@@ -34,6 +34,8 @@ def login():
     user = services.authenticate_user(mobile, password)
 
     if user:
+        session.clear()
+        session.permanent = True
         session['resident_id'] = user['resident_id']
         session['name'] = user['name']
         session['flat'] = user['flat']

@@ -19,6 +19,13 @@ Current Status
 ✅ Attendance Tracking
 ✅ Search Functionality
 
+## Login sessions
+
+Successful logins remain active for up to 30 days, refreshing while the user
+continues using the app. Set `SESSION_COOKIE_SECURE=true` in the production
+environment when serving the app over HTTPS, and keep `SECRET_KEY` set to the
+same value across redeploys. Logging out clears the session.
+
 ## Society registration setup
 
 1. Back up the database, then apply `database/migrate_society_registration.sql`.
