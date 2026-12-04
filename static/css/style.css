@@ -967,6 +967,48 @@ table {
     align-items: center;
     padding: 20px;
 }
+.landing-page {
+    display: grid;
+    min-height: 100vh;
+    place-items: center;
+    padding: 24px;
+    box-sizing: border-box;
+    background: #f5f1eb;
+}
+.landing-content {
+    width: min(100%, 360px);
+    text-align: center;
+}
+.landing-brand {
+    margin: 0 0 32px;
+    color: #507e57;
+    font-family: 'Cormorant Garamond', serif;
+    font-size: clamp(56px, 12vw, 76px);
+    letter-spacing: 1px;
+}
+.landing-actions {
+    display: grid;
+    gap: 12px;
+}
+.landing-button {
+    display: block;
+    box-sizing: border-box;
+    padding: 13px 20px;
+    border: 1px solid #6b8e23;
+    border-radius: 10px;
+    color: #fff;
+    background: #6b8e23;
+    font-weight: 700;
+    text-decoration: none;
+}
+.landing-button-secondary {
+    color: #426d4c;
+    background: transparent;
+}
+.landing-button:focus-visible {
+    outline: 3px solid #567a5c;
+    outline-offset: 3px;
+}
 .auth-card {
     width: 100%;
     max-width: 500px;

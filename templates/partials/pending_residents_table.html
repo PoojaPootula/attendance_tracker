@@ -4,6 +4,7 @@
             <tr>
                 <th scope="col">Resident ID</th>
                 <th scope="col">Name</th>
+                <th scope="col">Society</th>
                 <th scope="col">Flat</th>
                 <th scope="col">Mobile</th>
                 <th scope="col">Type</th>
@@ -17,6 +18,7 @@
             <tr>
                 <td>{{ resident.resident_id }}</td>
                 <td>{{ resident.name }}</td>
+                <td>{{ resident.society_name or "-" }}</td>
                 <td>{{ resident.flat }}</td>
                 <td>{{ resident.mobile }}</td>
                 <td>{{ resident.resident_type }}</td>
@@ -44,7 +46,7 @@
             </tr>
             {% else %}
             <tr>
-                <td class="empty-residents" colspan="8">No pending resident approvals.</td>
+                <td class="empty-residents" colspan="9">No pending resident approvals.</td>
             </tr>
             {% endfor %}
         </tbody>

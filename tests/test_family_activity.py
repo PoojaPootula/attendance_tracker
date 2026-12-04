@@ -26,7 +26,7 @@ class FamilyActivityTests(unittest.TestCase):
             return_value={"amenity_id": 7, "amenity_name": "Gym"},
         ), patch(
             "attendance_app.services.get_resident_details",
-            return_value={"name": "Resident One"},
+            return_value={"name": "Resident One", "society_id": 1},
         ), patch(
             "attendance_app.services.get_family_members",
             return_value=[{"member_name": "Child"}],
@@ -55,6 +55,7 @@ class FamilyActivityTests(unittest.TestCase):
             "resident_id": "RESIDENT1",
             "name": "Resident One",
             "flat": "A1",
+            "society_id": 1,
         }
         with patch(
             "attendance_app.services.get_amenity_details",
@@ -100,6 +101,7 @@ class FamilyActivityTests(unittest.TestCase):
             "resident_id": "RESIDENT1",
             "name": "Resident One",
             "flat": "A1",
+            "society_id": 1,
             "is_admin": False,
             "is_super_admin": False,
         }
@@ -117,6 +119,7 @@ class FamilyActivityTests(unittest.TestCase):
             "resident_id": "RESIDENT1",
             "name": "Resident One",
             "flat": "A1",
+            "society_id": 1,
             "is_admin": False,
             "is_super_admin": False,
         }
@@ -260,6 +263,7 @@ class FamilyActivityTests(unittest.TestCase):
             "resident_id": "RESIDENT1",
             "name": "Resident One",
             "flat": "A1",
+            "society_id": 1,
         }
         amenity = {"amenity_id": 7, "amenity_name": "Gym"}
         with patch("attendance_app.services.get_amenity_details", return_value=amenity), patch(
@@ -292,6 +296,7 @@ class FamilyActivityTests(unittest.TestCase):
             "resident_id": "RESIDENT1",
             "name": "Resident One",
             "flat": "A1",
+            "society_id": 1,
         }
         with patch(
             "attendance_app.services.get_amenity_details",
@@ -321,6 +326,7 @@ class FamilyActivityTests(unittest.TestCase):
         with self.client.session_transaction() as session:
             session["resident_id"] = "RESIDENT1"
             session["name"] = "Resident One"
+            session["society_id"] = 1
 
         occupancy = [{
             "amenity_id": 7,
@@ -368,6 +374,7 @@ class FamilyActivityTests(unittest.TestCase):
         with self.client.session_transaction() as session:
             session["resident_id"] = "RESIDENT1"
             session["name"] = "Resident One"
+            session["society_id"] = 1
 
         insights = {
             "visits_30_days": 9,
@@ -385,7 +392,9 @@ class FamilyActivityTests(unittest.TestCase):
         }
         with patch("attendance_app.services.get_amenities", return_value=[]), patch(
             "attendance_app.services.get_current_occupancy", return_value=[]
-        ), patch("attendance_app.services.get_current_announcement", return_value=None), patch(
+        ), patch("attendance_app.services.get_profile_details", return_value=None), patch(
+            "attendance_app.services.get_current_announcement", return_value=None
+        ), patch(
             "attendance_app.services.get_family_activity_insights", return_value=insights
         ), patch("attendance_app.services.get_family_members", return_value=[]):
             response = self.client.get("/")

@@ -6,6 +6,19 @@
                 </p>
                 <form class="amenity-create-form" method="POST"
                     action="{{ url_for('admin.create_amenity') }}">
+                    {% if session.get("is_super_admin") %}
+                    <div class="amenity-create-field">
+                        <label for="new-amenity-society">Society</label>
+                        <select id="new-amenity-society" name="society_id" required>
+                            <option value="">Select a society</option>
+                            {% for society in society_management %}
+                            <option value="{{ society.society_id }}">
+                                {{ society.society_name }}{% if society.city %} — {{ society.city }}{% endif %}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    {% endif %}
                     <div class="amenity-create-field">
                         <label for="new-amenity-name">Add an amenity</label>
                         <input id="new-amenity-name" type="text" name="amenity_name"

@@ -1,6 +1,6 @@
 from . import database
 
-def approve_resident(resident_id):
+def approve_resident(resident_id, society_id=None):
 
     conn = database.get_db_connection()
     cursor = conn.cursor()
@@ -9,15 +9,19 @@ def approve_resident(resident_id):
         UPDATE residents
         SET status = 'approved'
         WHERE resident_id = %s
+            AND status = 'pending'
+            AND (%s IS NULL OR society_id = %s)
     """,
-    (resident_id,))
+    (resident_id, society_id, society_id))
+    approved = cursor.rowcount > 0
 
     conn.commit()
 
     cursor.close()
     conn.close()
+    return approved
 
-def reject_resident(resident_id):
+def reject_resident(resident_id, society_id=None):
     conn = database.get_db_connection()
     cursor = conn.cursor()
 
@@ -25,7 +29,8 @@ def reject_resident(resident_id):
         UPDATE residents
         SET status = 'rejected'
         WHERE resident_id = %s AND status = 'pending'
-    """, (resident_id,))
+            AND (%s IS NULL OR society_id = %s)
+    """, (resident_id, society_id, society_id))
 
     updated = cursor.rowcount > 0
     conn.commit()
@@ -41,9 +46,11 @@ def get_profile_details(resident_id):
     cursor = conn.cursor(dictionary=True)
 
     cursor.execute("""
-        SELECT * FROM residents WHERE resident_id = %s
-    """,
-    (resident_id,))
+        SELECT r.*, s.society_name
+        FROM residents r
+        LEFT JOIN societies s ON s.society_id = r.society_id
+        WHERE r.resident_id = %s
+    """, (resident_id,))
 
     resident = cursor.fetchone()
 
@@ -110,17 +117,19 @@ def get_resident_details(resident_id):
 
     return resident
 
-def get_pending_residents():
+def get_pending_residents(society_id=None):
 
     conn = database.get_db_connection()
     cursor = conn.cursor(dictionary=True)
 
     cursor.execute("""
-        SELECT *, created_at AS requested_at
-        FROM residents
-        WHERE status = 'pending'
+        SELECT r.*, r.created_at AS requested_at, s.society_name
+        FROM residents r
+        LEFT JOIN societies s ON s.society_id = r.society_id
+        WHERE r.status = 'pending'
+            AND (%s IS NULL OR r.society_id = %s)
         ORDER BY requested_at DESC
-    """)
+    """, (society_id, society_id))
 
     residents = cursor.fetchall()
 

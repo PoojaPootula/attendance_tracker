@@ -37,8 +37,22 @@ class AmenityManagementTests(unittest.TestCase):
 
         self.assertIn("WHERE is_active = TRUE", cursor.execute.call_args.args[0])
 
+    def test_amenity_list_is_filtered_to_a_society(self):
+        cursor = Mock()
+        connection = Mock()
+        connection.cursor.return_value = cursor
+        cursor.fetchall.return_value = []
+
+        with patch("attendance_app.database.get_db_connection", return_value=connection):
+            self.assertEqual(get_amenities(society_id=12), [])
+
+        self.assertIn("society_id = %s", cursor.execute.call_args.args[0])
+        self.assertEqual(cursor.execute.call_args.args[1], (12, 12))
+
     def test_admin_can_add_an_amenity(self):
         self.sign_in_as_admin()
+        with self.client.session_transaction() as session:
+            session["society_id"] = 12
 
         with patch("attendance_app.services.add_amenity", return_value=True) as add_amenity:
             response = self.client.post(
@@ -47,7 +61,28 @@ class AmenityManagementTests(unittest.TestCase):
             )
 
         self.assertEqual(response.status_code, 302)
-        add_amenity.assert_called_once_with("Yoga Studio", 18)
+        add_amenity.assert_called_once_with("Yoga Studio", 18, 12)
+
+    def test_super_admin_assigns_new_amenity_to_an_active_society(self):
+        with self.client.session_transaction() as session:
+            session["is_admin"] = True
+            session["is_super_admin"] = True
+
+        with patch(
+            "attendance_app.services.get_active_societies",
+            return_value=[{"society_id": 12}],
+        ), patch("attendance_app.services.add_amenity", return_value=True) as add_amenity:
+            response = self.client.post(
+                "/admin/amenities",
+                data={
+                    "amenity_name": "Yoga Studio",
+                    "max_capacity": "18",
+                    "society_id": "12",
+                },
+            )
+
+        self.assertEqual(response.status_code, 302)
+        add_amenity.assert_called_once_with("Yoga Studio", 18, 12)
 
     def test_non_admin_cannot_add_an_amenity(self):
         with patch("attendance_app.services.add_amenity") as add_amenity:
@@ -199,6 +234,7 @@ class AmenityManagementTests(unittest.TestCase):
             "resident_id": "RESIDENT1",
             "name": "Resident One",
             "flat": "A1",
+            "society_id": 1,
         }
         amenity = {"amenity_id": 4, "amenity_name": "Swimming Pool"}
         with patch("attendance_app.services.get_resident_details", return_value=resident), patch(
@@ -232,6 +268,7 @@ class AmenityManagementTests(unittest.TestCase):
             "resident_id": "RESIDENT1",
             "name": "Resident One",
             "flat": "A1",
+            "society_id": 1,
         }
         with patch("attendance_app.services.get_resident_details", return_value=resident), patch(
             "attendance_app.services.get_amenity_checkin_error"
@@ -309,6 +346,7 @@ class AmenityManagementTests(unittest.TestCase):
         with self.client.session_transaction() as session:
             session["resident_id"] = "RESIDENT1"
             session["name"] = "Resident One"
+            session["society_id"] = 1
 
         occupancy = [{
             "amenity_id": 4,
@@ -321,7 +359,13 @@ class AmenityManagementTests(unittest.TestCase):
         with patch("attendance_app.services.get_amenities", return_value=[]), patch(
             "attendance_app.services.get_current_occupancy",
             return_value=occupancy,
-        ), patch("attendance_app.services.get_current_announcement", return_value=None), patch(
+        ), patch("attendance_app.services.get_profile_details", return_value={
+            "resident_id": "RESIDENT1",
+            "society_id": 1,
+            "society_name": "Ivy Apartments",
+            "mobile": "9876543210",
+            "resident_type": "Owner",
+        }), patch("attendance_app.services.get_current_announcement", return_value=None), patch(
             "attendance_app.services.get_family_activity_insights", return_value={}
         ), patch("attendance_app.services.get_family_members", return_value=[]), patch(
             "attendance_app.services.get_active_members", return_value=[]

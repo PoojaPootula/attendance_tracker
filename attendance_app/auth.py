@@ -56,9 +56,18 @@ def authenticate_user(mobile, password):
 
     try:
         cursor.execute("""
-            SELECT resident_id, name, flat, password, is_admin, is_super_admin
-            FROM residents
-            WHERE mobile = %s AND status = 'approved'
+            SELECT
+                r.resident_id,
+                r.name,
+                r.flat,
+                r.password,
+                r.is_admin,
+                r.is_super_admin,
+                r.society_id,
+                s.society_name
+            FROM residents r
+            LEFT JOIN societies s ON s.society_id = r.society_id
+            WHERE r.mobile = %s AND r.status = 'approved'
         """, (mobile,))
         users = cursor.fetchall()
     finally:

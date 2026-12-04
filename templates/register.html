@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
-    <title>Ivy Apartments</title>
+    <title>Avenly</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&display=swap" rel="stylesheet">
 </head>
@@ -167,9 +167,14 @@
         const flatSelect = document.getElementById("flat-number");
         const flatHelp = document.getElementById("flat-help");
         const societyRequest = document.getElementById("society-request");
+        let flatsRequest;
 
         societySelect.addEventListener("change", async () => {
             const societyId = societySelect.value;
+            if (flatsRequest) {
+                flatsRequest.abort();
+                flatsRequest = null;
+            }
             flatSelect.innerHTML = '<option value="">Select your flat</option>';
             flatSelect.disabled = true;
 
@@ -183,16 +188,24 @@
                 return;
             }
 
+            let requestController;
             try {
                 const endpoint = societySelect.dataset.flatsUrl.replace(
                     "/0/flats",
                     `/${societyId}/flats`
                 );
-                const response = await fetch(endpoint);
+                requestController = new AbortController();
+                flatsRequest = requestController;
+                const response = await fetch(endpoint, {
+                    signal: requestController.signal
+                });
                 if (!response.ok) {
                     throw new Error("Could not load flats.");
                 }
                 const flats = await response.json();
+                if (societySelect.value !== societyId) {
+                    return;
+                }
                 for (const flat of flats) {
                     const option = document.createElement("option");
                     option.value = flat;
@@ -204,7 +217,14 @@
                     ? "Select the flat assigned to you."
                     : "No flats are listed for this society yet. Please contact its administrator.";
             } catch (error) {
+                if (error.name === "AbortError" || societySelect.value !== societyId) {
+                    return;
+                }
                 flatHelp.textContent = "Unable to load flats. Please try selecting the society again.";
+            } finally {
+                if (flatsRequest === requestController) {
+                    flatsRequest = null;
+                }
             }
         });
 

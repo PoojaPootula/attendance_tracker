@@ -26,16 +26,33 @@ from .. import database, services
 
 bp = Blueprint("admin", __name__)
 
+
+def _pending_residents_for_admin():
+    if session.get("is_super_admin"):
+        return services.get_pending_residents()
+
+    society_id = session.get("society_id")
+    if society_id is None:
+        return []
+    return services.get_pending_residents(society_id)
+
+
 @bp.route('/admin')
 def admin():
 
     if not session.get("is_admin"):
         return redirect('/')
 
-    residents = services.get_pending_residents()
+    residents = _pending_residents_for_admin()
     analytics = services.get_admin_analytics()
     announcement = services.get_current_announcement()
-    amenity_settings = services.get_current_occupancy(include_inactive=True)
+    society_id = (
+        None if session.get("is_super_admin") else session.get("society_id")
+    )
+    amenity_settings = services.get_current_occupancy(
+        include_inactive=True,
+        society_id=society_id,
+    )
     period = request.args.get("period", "last_30_days")
     start_date = request.args.get("start_date", "")
     end_date = request.args.get("end_date", "")
@@ -93,7 +110,10 @@ def amenity_qr_code(amenity_id):
     if not session.get("is_admin"):
         return redirect('/')
 
-    amenity = services.get_amenity_details(amenity_id)
+    amenity = services.get_amenity_details(
+        amenity_id,
+        society_id=None if session.get("is_super_admin") else session.get("society_id"),
+    )
     if amenity is None:
         return "Amenity not found", 404
 
@@ -240,7 +260,10 @@ def save_amenity_settings(amenity_id):
     if not session.get("is_admin"):
         return redirect('/')
 
-    amenity = services.get_amenity_details(amenity_id)
+    amenity = services.get_amenity_details(
+        amenity_id,
+        society_id=None if session.get("is_super_admin") else session.get("society_id"),
+    )
     if amenity is None:
         flash("That amenity could not be found.", "error")
         return redirect(url_for('admin.admin') + '#amenities-section')
@@ -289,7 +312,33 @@ def create_amenity():
             flash("Capacity must be between 1 and 2,147,483,647.", "error")
             return redirect(url_for('admin.admin') + '#amenities-section')
 
-    if not services.add_amenity(amenity_name, max_capacity):
+    is_super_admin = session.get("is_super_admin")
+    society_id = (
+        request.form.get("society_id", "").strip()
+        if is_super_admin
+        else session.get("society_id")
+    )
+    if society_id is not None:
+        try:
+            society_id = int(society_id)
+        except (TypeError, ValueError):
+            society_id = None
+    if society_id is None:
+        flash("Choose the society that this amenity belongs to.", "error")
+        return redirect(url_for('admin.admin') + '#amenities-section')
+
+    if is_super_admin:
+        active_society_ids = {
+            society["society_id"] for society in services.get_active_societies()
+        }
+        if society_id not in active_society_ids:
+            flash("Choose an active society for this amenity.", "error")
+            return redirect(url_for('admin.admin') + '#amenities-section')
+    elif society_id != session.get("society_id"):
+        flash("Your account is not associated with a society.", "error")
+        return redirect(url_for('admin.admin') + '#amenities-section')
+
+    if not services.add_amenity(amenity_name, max_capacity, society_id):
         flash("That amenity already exists. Enable it from the amenity list if it is disabled.", "error")
         return redirect(url_for('admin.admin') + '#amenities-section')
 
@@ -301,7 +350,10 @@ def change_amenity_status(amenity_id):
     if not session.get("is_admin"):
         return redirect('/')
 
-    amenity = services.get_amenity_details(amenity_id)
+    amenity = services.get_amenity_details(
+        amenity_id,
+        society_id=None if session.get("is_super_admin") else session.get("society_id"),
+    )
     if amenity is None:
         flash("That amenity could not be found.", "error")
         return redirect(url_for('admin.admin') + '#amenities-section')
@@ -315,7 +367,11 @@ def change_amenity_status(amenity_id):
     if not is_active and amenity.get("is_active", True):
         occupancy = next(
             (
-                item for item in services.get_current_occupancy(include_inactive=True)
+                item for item in services.get_current_occupancy(
+                    include_inactive=True,
+                    society_id=None if session.get("is_super_admin")
+                    else session.get("society_id"),
+                )
                 if item["amenity_id"] == amenity_id
             ),
             None,
@@ -357,10 +413,14 @@ def publish_announcement():
         announcement = services.get_current_announcement()
         return render_template(
             'admin.html',
-            residents=services.get_pending_residents(),
+            residents=_pending_residents_for_admin(),
             analytics=services.get_admin_analytics(),
             announcement=announcement,
-            amenity_settings=services.get_current_occupancy(include_inactive=True),
+            amenity_settings=services.get_current_occupancy(
+                include_inactive=True,
+                society_id=None if session.get("is_super_admin")
+                else session.get("society_id"),
+            ),
             attendance_dashboard=services.get_attendance_dashboard("last_30_days"),
             attendance_filter_error=None,
             announcement_title_value=title,
@@ -385,7 +445,7 @@ def pending_residents():
     if not session.get("is_admin"):
         return redirect('/')
 
-    residents = services.get_pending_residents()
+    residents = _pending_residents_for_admin()
 
     return render_template(
         'pending_residents.html',
@@ -397,8 +457,18 @@ def approve_resident_route(resident_id):
     if not session.get("is_admin"):
         return redirect('/')
 
-    services.approve_resident(resident_id)
+    society_id = (
+        None if session.get("is_super_admin") else session.get("society_id")
+    )
+    if society_id is None and not session.get("is_super_admin"):
+        flash("Your account is not associated with a society.", "error")
+        return redirect(url_for('admin.admin') + '#residents-section')
 
+    if not services.approve_resident(resident_id, society_id):
+        flash("That resident is no longer pending or is from another society.", "error")
+        return redirect(url_for('admin.admin') + '#residents-section')
+
+    flash("Resident registration approved.", "success")
     return redirect(url_for('admin.admin') + '#residents-section')
 
 @bp.route('/reject-resident/<resident_id>', methods=['POST'])
@@ -406,7 +476,14 @@ def reject_resident_route(resident_id):
     if not session.get("is_admin"):
         return redirect('/')
 
-    if services.reject_resident(resident_id):
+    society_id = (
+        None if session.get("is_super_admin") else session.get("society_id")
+    )
+    if society_id is None and not session.get("is_super_admin"):
+        flash("Your account is not associated with a society.", "error")
+        return redirect(url_for('admin.admin') + '#residents-section')
+
+    if services.reject_resident(resident_id, society_id):
         flash("Resident registration rejected.", "success")
     else:
         flash("That resident is no longer pending or could not be found.", "error")

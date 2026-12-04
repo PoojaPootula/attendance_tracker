@@ -39,6 +39,8 @@ def login():
         session['resident_id'] = user['resident_id']
         session['name'] = user['name']
         session['flat'] = user['flat']
+        session["society_id"] = user.get("society_id")
+        session["society_name"] = user.get("society_name")
         session["is_super_admin"] = bool(user.get("is_super_admin", False))
         session["is_admin"] = bool(
             user.get("is_admin", False) or session["is_super_admin"]

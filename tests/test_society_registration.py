@@ -91,6 +91,54 @@ class SocietyRegistrationTests(unittest.TestCase):
             "Ivy Apartments",
         )
 
+    def test_registration_uses_the_selected_society_for_flat_and_admin_notification(self):
+        cursor = Mock()
+        connection = Mock()
+        connection.cursor.return_value = cursor
+        societies = [
+            {
+                "society_id": 1,
+                "society_name": "Ivy Apartments",
+                "admin_whatsapp": "+91 11111-11111",
+            },
+            {
+                "society_id": 2,
+                "society_name": "Ivy Nia",
+                "admin_whatsapp": "+91 22222-22222",
+            },
+        ]
+
+        with patch(
+            "attendance_app.services.get_active_societies",
+            return_value=societies,
+        ), patch(
+            "attendance_app.services.get_active_flats",
+            return_value=["N-101"],
+        ) as get_flats, patch(
+            "attendance_app.database.get_db_connection",
+            return_value=connection,
+        ), patch(
+            "attendance_app.services.send_resident_registration_notification",
+        ) as notify_admin:
+            response = self.client.post("/register", data={
+                "name": "Ivy Nia Resident",
+                "society_id": "2",
+                "flat": "N-101",
+                "mobile": "9876543210",
+                "password": "P@ssword1234",
+                "resident_type": "Owner",
+            })
+
+        self.assertEqual(response.status_code, 200)
+        get_flats.assert_called_once_with(2)
+        self.assertEqual(cursor.execute.call_args.args[1][7], 2)
+        notify_admin.assert_called_once_with(
+            "+91 22222-22222",
+            "Ivy Nia Resident",
+            "N-101",
+            "Ivy Nia",
+        )
+
     def test_registration_succeeds_and_warns_when_notification_fails(self):
         cursor = Mock()
         connection = Mock()
@@ -234,11 +282,12 @@ class SocietyRegistrationTests(unittest.TestCase):
         connection.cursor.return_value = cursor
 
         with patch("attendance_app.database.get_db_connection", return_value=connection):
-            response = self.client.get("/societies/1/flats")
+            response = self.client.get("/societies/2/flats")
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json, ["A-602"])
         self.assertIn("f.is_active = TRUE", cursor.execute.call_args.args[0])
+        self.assertEqual(cursor.execute.call_args.args[1], (2,))
 
     def test_regular_admin_cannot_manage_flats(self):
         with self.client.session_transaction() as session:

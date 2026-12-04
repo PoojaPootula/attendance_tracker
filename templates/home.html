@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
-    <title>Ivy Apartments</title>
+    <title>{% if logged_in_user %}{{ society_name or "Avenly" }}{% else %}Avenly{% endif %}</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&display=swap"
             rel="stylesheet">
@@ -12,6 +12,17 @@
 </head>
 
 <body>
+    {% if not logged_in_user %}
+    <main class="landing-page">
+        <div class="landing-content">
+            <h1 class="landing-brand">avenly</h1>
+            <nav class="landing-actions" aria-label="Account">
+                <a class="landing-button landing-button-primary" href="{{ url_for('registration.register') }}">Register</a>
+                <a class="landing-button landing-button-secondary" href="{{ url_for('auth.login') }}">Login</a>
+            </nav>
+        </div>
+    </main>
+    {% else %}
     <!-- Main content -->
     <div class="content">
         <div class="navbar">
@@ -32,7 +43,7 @@
             </div>
         </div>
         <div class="hero">
-            <h1>🏢 Ivy Apartments</h1>
+            <h1>🏢 {{ society_name or "Your Community" }}</h1>
             <p> Live. Play. Connect. </p>
         </div>
         {% with messages = get_flashed_messages(with_categories=true) %}
@@ -60,7 +71,10 @@
             <p class="site-footer-tagline">©️ 2026 avenly. All rights reserved.</p>
         </footer>
     </div>
+    {% endif %}
 </body>
+{% if logged_in_user %}
 <script src="{{ url_for('static', filename='js/home.js') }}"></script>
+{% endif %}
 
 </html>

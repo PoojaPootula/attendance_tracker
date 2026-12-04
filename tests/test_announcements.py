@@ -157,11 +157,16 @@ class AnnouncementRouteTests(unittest.TestCase):
     def test_resident_home_shows_current_announcement(self):
         title = "Pool Maintenance"
         message = "Swimming Pool closed Sunday."
+        with self.client.session_transaction() as session:
+            session["resident_id"] = "RESIDENT1"
+            session["name"] = "Resident One"
+            session["society_id"] = 1
 
         with patch("attendance_app.services.get_amenities", return_value=[]), patch(
             "attendance_app.services.get_current_occupancy",
             return_value=[],
-        ), patch("attendance_app.services.get_current_announcement",
+        ), patch("attendance_app.services.get_profile_details", return_value=None), patch(
+            "attendance_app.services.get_current_announcement",
             return_value={"title": title, "message": message},
         ):
             response = self.client.get("/")

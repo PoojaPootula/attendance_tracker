@@ -31,16 +31,31 @@ def _redirect_after_family_checkin(amenity_id=None):
 
 @bp.route('/')
 def home():
+    logged_in_user = session.get('name')
+    if not logged_in_user:
+        return render_template("home.html")
+
+    resident_id = session.get('resident_id')
+    resident = services.get_profile_details(resident_id) if resident_id else None
+    society_id = session.get("society_id")
+    society_name = session.get("society_name")
+    if resident:
+        society_id = resident.get("society_id", society_id)
+        society_name = resident.get("society_name") or society_name
+        session["society_id"] = society_id
+        session["society_name"] = society_name
     months = services.get_last_n_months(n=12)
     residents = []
     family_activity_insights = None
     family_members = []
     flat_search=""
-    amenities = services.get_amenities()
-    occupancy = services.get_current_occupancy()
-    logged_in_user = session.get('name')
+    if society_id is not None:
+        amenities = services.get_amenities(society_id=society_id)
+        occupancy = services.get_current_occupancy(society_id=society_id)
+    else:
+        amenities = []
+        occupancy = []
     logged_in_flat = session.get('flat')
-    resident_id=session.get('resident_id')
     resident_mobile = None
     resident_type = None
     announcement = services.get_current_announcement()
@@ -84,11 +99,9 @@ def home():
             if member_name not in household_member_names:
                 household_member_names.append(member_name)
 
-    if resident_id:
-        resident = services.get_profile_details(resident_id)
-        if resident:
-            resident_mobile = resident.get('mobile')
-            resident_type = resident.get('resident_type')
+    if resident:
+        resident_mobile = resident.get('mobile')
+        resident_type = resident.get('resident_type')
 
     return render_template(
         'home.html',
@@ -104,7 +117,8 @@ def home():
         family_members=family_members,
         household_member_names=household_member_names,
         announcement=announcement,
-        resident_mobile=resident_mobile
+        resident_mobile=resident_mobile,
+        society_name=society_name,
     )
 
 @bp.route('/profile/update', methods=['POST'])
@@ -255,28 +269,42 @@ def family_checkin():
             ))
         return redirect(url_for("auth.login"))
 
+    resident = services.get_resident_details(resident_id)
+    if resident is None:
+        session.pop("resident_id", None)
+        return redirect(url_for("auth.login"))
+    society_id = resident.get("society_id", session.get("society_id"))
+    if society_id is None:
+        flash("Your account is not associated with a society.", "error")
+        return _redirect_after_family_checkin(amenity_id)
+
     if amenity_id is not None:
-        amenity = services.get_amenity_details(amenity_id)
+        amenity = services.get_amenity_details(
+            amenity_id,
+            society_id=society_id,
+        )
         if amenity is None:
             flash("This amenity is not available.", "error")
             return _redirect_after_family_checkin(amenity_id)
         amenity_name = amenity["amenity_name"]
 
     if action == "in":
-        checkin_error = services.get_amenity_checkin_error(amenity_name, amenity_id)
+        checkin_error = services.get_amenity_checkin_error(
+            amenity_name,
+            amenity_id,
+            society_id=society_id,
+        )
         if checkin_error:
             flash(checkin_error, "error")
             return _redirect_after_family_checkin(amenity_id)
         if amenity_id is None:
-            amenity_id = services.get_active_amenity_id(amenity_name)
+            amenity_id = services.get_active_amenity_id(
+                amenity_name,
+                society_id=society_id,
+            )
         if amenity_id is None:
             flash("This amenity is not available.", "error")
             return _redirect_after_family_checkin()
-
-    resident = services.get_resident_details(resident_id)
-    if resident is None:
-        session.pop("resident_id", None)
-        return redirect(url_for("auth.login"))
 
     flat = resident["flat"]
     member_id = resident["resident_id"]

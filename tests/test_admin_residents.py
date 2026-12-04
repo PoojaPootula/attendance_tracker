@@ -2,7 +2,13 @@ import unittest
 from datetime import datetime
 from unittest.mock import ANY, Mock, patch
 
-from app import app, get_attendance_dashboard, reject_resident
+from app import (
+    app,
+    approve_resident,
+    get_attendance_dashboard,
+    get_pending_residents,
+    reject_resident,
+)
 
 
 class AdminResidentsRouteTests(unittest.TestCase):
@@ -296,13 +302,53 @@ class AdminResidentsRouteTests(unittest.TestCase):
     def test_approval_returns_to_the_inline_admin_section(self):
         with self.client.session_transaction() as session:
             session["is_admin"] = True
+            session["society_id"] = 1
 
-        with patch("attendance_app.services.approve_resident") as approve_resident:
+        with patch("attendance_app.services.approve_resident", return_value=True) as approve:
             response = self.client.post("/approve-resident/RESIDENT1")
 
         self.assertEqual(response.status_code, 302)
         self.assertTrue(response.location.endswith("/admin#residents-section"))
-        approve_resident.assert_called_once_with("RESIDENT1")
+        approve.assert_called_once_with("RESIDENT1", 1)
+
+    def test_resident_approval_is_restricted_to_the_admins_society(self):
+        cursor = Mock()
+        cursor.rowcount = 1
+        connection = Mock()
+        connection.cursor.return_value = cursor
+
+        with patch("attendance_app.database.get_db_connection", return_value=connection):
+            approved = approve_resident("RESIDENT1", society_id=2)
+
+        self.assertTrue(approved)
+        self.assertIn("society_id = %s", cursor.execute.call_args.args[0])
+        self.assertEqual(cursor.execute.call_args.args[1], ("RESIDENT1", 2, 2))
+
+    def test_pending_resident_query_is_restricted_to_a_society(self):
+        cursor = Mock()
+        cursor.fetchall.return_value = []
+        connection = Mock()
+        connection.cursor.return_value = cursor
+
+        with patch("attendance_app.database.get_db_connection", return_value=connection):
+            self.assertEqual(get_pending_residents(society_id=2), [])
+
+        self.assertIn("r.society_id = %s", cursor.execute.call_args.args[0])
+        self.assertEqual(cursor.execute.call_args.args[1], (2, 2))
+
+    def test_society_admin_only_sees_its_pending_residents(self):
+        with self.client.session_transaction() as session:
+            session["is_admin"] = True
+            session["society_id"] = 2
+
+        with patch(
+            "attendance_app.services.get_pending_residents",
+            return_value=[],
+        ) as get_pending:
+            response = self.client.get("/admin/residents")
+
+        self.assertEqual(response.status_code, 200)
+        get_pending.assert_called_once_with(2)
 
     def test_reject_marks_only_pending_residents_as_rejected(self):
         cursor = Mock()
@@ -311,25 +357,27 @@ class AdminResidentsRouteTests(unittest.TestCase):
         connection.cursor.return_value = cursor
 
         with patch("attendance_app.database.get_db_connection", return_value=connection):
-            rejected = reject_resident("RESIDENT1")
+            rejected = reject_resident("RESIDENT1", society_id=2)
 
         self.assertTrue(rejected)
         cursor.execute.assert_called_once()
         self.assertIn("status = 'rejected'", cursor.execute.call_args.args[0])
         self.assertIn("status = 'pending'", cursor.execute.call_args.args[0])
-        self.assertEqual(cursor.execute.call_args.args[1], ("RESIDENT1",))
+        self.assertIn("society_id = %s", cursor.execute.call_args.args[0])
+        self.assertEqual(cursor.execute.call_args.args[1], ("RESIDENT1", 2, 2))
         connection.commit.assert_called_once()
 
     def test_rejection_returns_to_inline_residents_section(self):
         with self.client.session_transaction() as session:
             session["is_admin"] = True
+            session["society_id"] = 1
 
         with patch("attendance_app.services.reject_resident", return_value=True) as reject:
             response = self.client.post("/reject-resident/RESIDENT1")
 
         self.assertEqual(response.status_code, 302)
         self.assertTrue(response.location.endswith("/admin#residents-section"))
-        reject.assert_called_once_with("RESIDENT1")
+        reject.assert_called_once_with("RESIDENT1", 1)
 
     def test_non_admin_cannot_view_or_approve_residents(self):
         with patch("attendance_app.services.get_pending_residents") as get_pending_residents:

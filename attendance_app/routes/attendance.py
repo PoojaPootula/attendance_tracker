@@ -55,7 +55,15 @@ def get_details():
             return "Invalid amenity", 400
 
         resident = services.get_resident_details(resident_id)
-        amenity = services.get_amenity_details(amenity_id)
+        if resident is None:
+            return "Resident not found", 404
+        society_id = resident.get("society_id")
+        if society_id is None:
+            return "Resident is not associated with a society", 403
+        amenity = services.get_amenity_details(
+            amenity_id,
+            society_id=society_id,
+        )
         if amenity is None:
             return "Amenity not found", 404
 
@@ -69,7 +77,11 @@ def get_details():
         time = now.time()
 
         if action == "in":
-            checkin_error = services.get_amenity_checkin_error(purpose, amenity_id)
+            checkin_error = services.get_amenity_checkin_error(
+                purpose,
+                amenity_id,
+                society_id=society_id,
+            )
             if checkin_error:
                 flash(checkin_error, "error")
                 return redirect("/")
@@ -117,25 +129,39 @@ def quick_checkin():
     resident = services.get_resident_details(resident_id)
     if resident is None:
         return "Resident not found", 404
+    society_id = resident.get("society_id", session.get("society_id"))
+    if society_id is None:
+        flash("Your account is not associated with a society.", "error")
+        return redirect("/")
     name = resident["name"]
     flat = resident["flat"]
     member_id = resident["resident_id"]
     purpose = purpose
 
     if amenity_id is not None:
-        amenity = services.get_amenity_details(amenity_id)
+        amenity = services.get_amenity_details(
+            amenity_id,
+            society_id=society_id,
+        )
         if amenity is None:
             flash("This amenity is not available.", "error")
             return redirect("/")
         purpose = amenity["amenity_name"]
 
     if action == "in":
-        checkin_error = services.get_amenity_checkin_error(purpose, amenity_id)
+        checkin_error = services.get_amenity_checkin_error(
+            purpose,
+            amenity_id,
+            society_id=society_id,
+        )
         if checkin_error:
             flash(checkin_error, "error")
             return redirect("/")
         if amenity_id is None:
-            amenity_id = services.get_active_amenity_id(purpose)
+            amenity_id = services.get_active_amenity_id(
+                purpose,
+                society_id=society_id,
+            )
         if amenity_id is None:
             flash("This amenity is not available.", "error")
             return redirect("/")
@@ -159,10 +185,6 @@ def qr_checkin(amenity_id):
             next=url_for("attendance.qr_checkin", amenity_id=amenity_id),
         ))
 
-    amenity = services.get_amenity_details(amenity_id)
-    if amenity is None:
-        return "Amenity not found", 404
-
     resident = services.get_resident_details(resident_id)
     if resident is None:
         session.pop("resident_id", None)
@@ -170,6 +192,16 @@ def qr_checkin(amenity_id):
             "auth.login",
             next=url_for("attendance.qr_checkin", amenity_id=amenity_id),
         ))
+
+    society_id = resident.get("society_id", session.get("society_id"))
+    if society_id is None:
+        return "Resident is not associated with a society", 403
+    amenity = services.get_amenity_details(
+        amenity_id,
+        society_id=society_id,
+    )
+    if amenity is None:
+        return "Amenity not found", 404
 
     amenity_name = amenity["amenity_name"]
     family_members = services.get_family_members(resident_id)
@@ -214,5 +246,6 @@ def qr_checkin(amenity_id):
         checkin_error=services.get_amenity_checkin_error(
             amenity_name,
             amenity_id,
+            society_id=society_id,
         ),
     )

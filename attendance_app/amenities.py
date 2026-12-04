@@ -12,10 +12,17 @@ def maintenance_mode_enabled(value):
         }
     return bool(value)
 
-def get_current_occupancy(include_inactive=False):
+def get_current_occupancy(include_inactive=False, society_id=None):
     conn = database.get_db_connection()
     cursor = conn.cursor(dictionary=True)
-    active_filter = "" if include_inactive else "WHERE am.is_active = TRUE"
+    filters = []
+    parameters = []
+    if not include_inactive:
+        filters.append("am.is_active = TRUE")
+    if society_id is not None:
+        filters.append("am.society_id = %s")
+        parameters.append(society_id)
+    active_filter = "WHERE " + " AND ".join(filters) if filters else ""
 
     cursor.execute(f"""
         SELECT
@@ -32,6 +39,7 @@ def get_current_occupancy(include_inactive=False):
                 OR (
                     a.amenity_id IS NULL
                     AND LOWER(TRIM(a.purpose)) = LOWER(TRIM(am.amenity_name))
+                    AND a.society_id <=> am.society_id
                 )
             )
             AND a.out_time IS NULL
@@ -43,7 +51,7 @@ def get_current_occupancy(include_inactive=False):
             am.maintenance_mode,
             am.is_active
         ORDER BY am.amenity_name
-    """)
+    """, tuple(parameters))
 
     occupancy = cursor.fetchall()
     for amenity in occupancy:
@@ -84,7 +92,11 @@ def get_amenity_emoji(amenity_name):
         return "🌳"
     return "🏢"
 
-def get_amenity_checkin_error(amenity_name=None, amenity_id=None):
+def get_amenity_checkin_error(
+    amenity_name=None,
+    amenity_id=None,
+    society_id=None,
+):
     if amenity_id is None and (
         not isinstance(amenity_name, str) or not amenity_name.strip()
     ):
@@ -98,7 +110,7 @@ def get_amenity_checkin_error(amenity_name=None, amenity_id=None):
     if amenity_id is not None:
         amenity = next(
             (
-                item for item in get_current_occupancy()
+                item for item in get_current_occupancy(society_id=society_id)
                 if item["amenity_id"] == amenity_id
             ),
             None,
@@ -108,7 +120,7 @@ def get_amenity_checkin_error(amenity_name=None, amenity_id=None):
             return "Select a valid amenity."
         amenity = next(
             (
-                item for item in get_current_occupancy()
+                item for item in get_current_occupancy(society_id=society_id)
                 if item["purpose"].strip().casefold() == amenity_name.strip().casefold()
             ),
             None,
@@ -137,31 +149,32 @@ def update_amenity_settings(amenity_id, max_capacity, maintenance_mode):
     cursor.close()
     conn.close()
 
-def add_amenity(amenity_name, max_capacity):
+def add_amenity(amenity_name, max_capacity, society_id):
     conn = database.get_db_connection()
     cursor = conn.cursor()
 
     cursor.execute("""
         SELECT amenity_id
         FROM amenities
-        WHERE LOWER(TRIM(amenity_name)) = LOWER(%s)
+        WHERE society_id = %s
+            AND LOWER(TRIM(amenity_name)) = LOWER(%s)
         LIMIT 1
-    """, (amenity_name,))
+    """, (society_id, amenity_name))
     if cursor.fetchone():
         cursor.close()
         conn.close()
         return False
 
     cursor.execute("""
-        INSERT INTO amenities (amenity_name, max_capacity)
-        VALUES (%s, %s)
-    """, (amenity_name, max_capacity))
+        INSERT INTO amenities (amenity_name, max_capacity, society_id)
+        VALUES (%s, %s, %s)
+    """, (amenity_name, max_capacity, society_id))
     conn.commit()
     cursor.close()
     conn.close()
     return True
 
-def get_active_amenity_id(amenity_name):
+def get_active_amenity_id(amenity_name, society_id=None):
     conn = database.get_db_connection()
     cursor = conn.cursor()
 
@@ -170,8 +183,9 @@ def get_active_amenity_id(amenity_name):
         FROM amenities
         WHERE is_active = TRUE
             AND LOWER(TRIM(amenity_name)) = LOWER(TRIM(%s))
+            AND (%s IS NULL OR society_id = %s)
         LIMIT 1
-    """, (amenity_name,))
+    """, (amenity_name, society_id, society_id))
     result = cursor.fetchone()
 
     cursor.close()
@@ -192,7 +206,7 @@ def set_amenity_active(amenity_id, is_active):
     cursor.close()
     conn.close()
 
-def get_amenities():
+def get_amenities(society_id=None):
     conn = database.get_db_connection()
     cursor = conn.cursor(dictionary=True)
 
@@ -200,8 +214,9 @@ def get_amenities():
         SELECT amenity_id, amenity_name, max_capacity, maintenance_mode
         FROM amenities
         WHERE is_active = TRUE
+            AND (%s IS NULL OR society_id = %s)
         ORDER BY amenity_name
-    """)
+    """, (society_id, society_id))
 
     amenities = cursor.fetchall()
     for amenity in amenities:
@@ -212,7 +227,7 @@ def get_amenities():
 
     return amenities
 
-def get_amenity_details(amenity_id):
+def get_amenity_details(amenity_id, society_id=None):
     conn = database.get_db_connection()
     cursor = conn.cursor(dictionary=True)
 
@@ -221,8 +236,9 @@ def get_amenity_details(amenity_id):
         SELECT *
         FROM amenities
         WHERE amenity_id = %s
+            AND (%s IS NULL OR society_id = %s)
         """,
-        (amenity_id,)
+        (amenity_id, society_id, society_id)
     )
 
     amenity = cursor.fetchone()
