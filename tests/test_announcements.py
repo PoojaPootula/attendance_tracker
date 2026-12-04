@@ -37,7 +37,7 @@ class AnnouncementRouteTests(unittest.TestCase):
     def test_admin_can_publish_and_replace_the_current_notice(self):
         self.sign_in_as_admin()
 
-        with patch("app.save_announcement") as save_announcement:
+        with patch("attendance_app.services.save_announcement") as save_announcement:
             response = self.client.post(
                 "/admin/announcements",
                 data={
@@ -57,7 +57,7 @@ class AnnouncementRouteTests(unittest.TestCase):
     def test_admin_can_clear_the_current_notice(self):
         self.sign_in_as_admin()
 
-        with patch("app.clear_announcement") as clear_announcement:
+        with patch("attendance_app.services.clear_announcement") as clear_announcement:
             response = self.client.post("/admin/announcements/clear")
 
         self.assertEqual(response.status_code, 302)
@@ -67,20 +67,20 @@ class AnnouncementRouteTests(unittest.TestCase):
     def test_blank_announcement_message_is_rejected(self):
         self.sign_in_as_admin()
 
-        with patch("app.get_pending_residents", return_value=[]), patch(
-            "app.get_admin_analytics",
+        with patch("attendance_app.services.get_pending_residents", return_value=[]), patch(
+            "attendance_app.services.get_admin_analytics",
             return_value={
                 "todays_checkins": 0,
                 "most_popular_amenity": None,
                 "active_residents": 0,
             },
-        ), patch("app.get_current_announcement", return_value=None), patch(
-            "app.save_announcement"
+        ), patch("attendance_app.services.get_current_announcement", return_value=None), patch(
+            "attendance_app.services.save_announcement"
         ) as save_announcement, patch(
-            "app.get_attendance_dashboard",
+            "attendance_app.services.get_attendance_dashboard",
             return_value=EMPTY_ATTENDANCE_DASHBOARD,
         ), patch(
-            "app.get_current_occupancy",
+            "attendance_app.services.get_current_occupancy",
             return_value=[],
         ):
             response = self.client.post(
@@ -95,20 +95,20 @@ class AnnouncementRouteTests(unittest.TestCase):
     def test_blank_announcement_title_is_rejected(self):
         self.sign_in_as_admin()
 
-        with patch("app.get_pending_residents", return_value=[]), patch(
-            "app.get_admin_analytics",
+        with patch("attendance_app.services.get_pending_residents", return_value=[]), patch(
+            "attendance_app.services.get_admin_analytics",
             return_value={
                 "todays_checkins": 0,
                 "most_popular_amenity": None,
                 "active_residents": 0,
             },
-        ), patch("app.get_current_announcement", return_value=None), patch(
-            "app.save_announcement"
+        ), patch("attendance_app.services.get_current_announcement", return_value=None), patch(
+            "attendance_app.services.save_announcement"
         ) as save_announcement, patch(
-            "app.get_attendance_dashboard",
+            "attendance_app.services.get_attendance_dashboard",
             return_value=EMPTY_ATTENDANCE_DASHBOARD,
         ), patch(
-            "app.get_current_occupancy",
+            "attendance_app.services.get_current_occupancy",
             return_value=[],
         ):
             response = self.client.post(
@@ -123,20 +123,20 @@ class AnnouncementRouteTests(unittest.TestCase):
     def test_announcement_title_and_message_limits_are_enforced(self):
         self.sign_in_as_admin()
 
-        with patch("app.get_pending_residents", return_value=[]), patch(
-            "app.get_admin_analytics",
+        with patch("attendance_app.services.get_pending_residents", return_value=[]), patch(
+            "attendance_app.services.get_admin_analytics",
             return_value={
                 "todays_checkins": 0,
                 "most_popular_amenity": None,
                 "active_residents": 0,
             },
-        ), patch("app.get_current_announcement", return_value=None), patch(
-            "app.save_announcement"
+        ), patch("attendance_app.services.get_current_announcement", return_value=None), patch(
+            "attendance_app.services.save_announcement"
         ) as save_announcement, patch(
-            "app.get_attendance_dashboard",
+            "attendance_app.services.get_attendance_dashboard",
             return_value=EMPTY_ATTENDANCE_DASHBOARD,
         ), patch(
-            "app.get_current_occupancy",
+            "attendance_app.services.get_current_occupancy",
             return_value=[],
         ):
             title_response = self.client.post(
@@ -158,10 +158,10 @@ class AnnouncementRouteTests(unittest.TestCase):
         title = "Pool Maintenance"
         message = "Swimming Pool closed Sunday."
 
-        with patch("app.get_amenities", return_value=[]), patch(
-            "app.get_current_occupancy",
+        with patch("attendance_app.services.get_amenities", return_value=[]), patch(
+            "attendance_app.services.get_current_occupancy",
             return_value=[],
-        ), patch("app.get_current_announcement",
+        ), patch("attendance_app.services.get_current_announcement",
             return_value={"title": title, "message": message},
         ):
             response = self.client.get("/")

@@ -52,7 +52,7 @@ class FamilyActivityTests(unittest.TestCase):
         connection = Mock()
         connection.cursor.return_value = cursor
 
-        with patch("app.get_db_connection", return_value=connection):
+        with patch("attendance_app.database.get_db_connection", return_value=connection):
             insights = get_family_activity_insights("RESIDENT1")
 
         summary_query = cursor.execute.call_args_list[0]
@@ -80,7 +80,7 @@ class FamilyActivityTests(unittest.TestCase):
         connection = Mock()
         connection.cursor.return_value = cursor
 
-        with patch("app.get_db_connection", return_value=connection):
+        with patch("attendance_app.database.get_db_connection", return_value=connection):
             update_out_time(
                 time(11, 30),
                 "RESIDENT1",
@@ -102,7 +102,7 @@ class FamilyActivityTests(unittest.TestCase):
         connection = Mock()
         connection.cursor.return_value = cursor
 
-        with patch("app.get_db_connection", return_value=connection):
+        with patch("attendance_app.database.get_db_connection", return_value=connection):
             update_out_time(
                 time(11, 30),
                 "RESIDENT1",
@@ -133,7 +133,7 @@ class FamilyActivityTests(unittest.TestCase):
             7,
         ]
 
-        with patch("app.get_db_connection", return_value=connection):
+        with patch("attendance_app.database.get_db_connection", return_value=connection):
             write_to_sheet(row)
 
         self.assertIn("amenity_id", cursor.execute.call_args.args[0])
@@ -150,12 +150,12 @@ class FamilyActivityTests(unittest.TestCase):
             "flat": "A1",
         }
         amenity = {"amenity_id": 7, "amenity_name": "Gym"}
-        with patch("app.get_amenity_details", return_value=amenity), patch(
-            "app.get_amenity_checkin_error", return_value=None
-        ), patch("app.get_resident_details", return_value=resident), patch(
-            "app.get_active_members", return_value=[]
+        with patch("attendance_app.services.get_amenity_details", return_value=amenity), patch(
+            "attendance_app.services.get_amenity_checkin_error", return_value=None
+        ), patch("attendance_app.services.get_resident_details", return_value=resident), patch(
+            "attendance_app.services.get_active_members", return_value=[]
         ), patch(
-            "app.write_to_sheet"
+            "attendance_app.services.write_to_sheet"
         ) as write:
             response = self.client.post(
                 "/family-checkin",
@@ -182,11 +182,11 @@ class FamilyActivityTests(unittest.TestCase):
             "flat": "A1",
         }
         with patch(
-            "app.get_amenity_details",
+            "attendance_app.services.get_amenity_details",
             return_value={"amenity_id": 7, "amenity_name": "Carroms"},
-        ), patch("app.get_resident_details", return_value=resident), patch(
-            "app.get_active_members", return_value=[{"name": "Child"}]
-        ) as get_active_members, patch("app.update_out_time") as update_out_time:
+        ), patch("attendance_app.services.get_resident_details", return_value=resident), patch(
+            "attendance_app.services.get_active_members", return_value=[{"name": "Child"}]
+        ) as get_active_members, patch("attendance_app.services.update_out_time") as update_out_time:
             response = self.client.post(
                 "/family-checkin",
                 data={
@@ -221,16 +221,16 @@ class FamilyActivityTests(unittest.TestCase):
             {"member_name": "Child One", "relationship": "Son"},
             {"member_name": "Child Two", "relationship": "Son"},
         ]
-        with patch("app.get_amenities", return_value=[]), patch(
-            "app.get_current_occupancy", return_value=occupancy
+        with patch("attendance_app.services.get_amenities", return_value=[]), patch(
+            "attendance_app.services.get_current_occupancy", return_value=occupancy
         ), patch(
-            "app.get_active_members",
+            "attendance_app.services.get_active_members",
             return_value=[{"name": "Child One"}],
         ) as get_active_members, patch(
-            "app.get_current_announcement", return_value=None
-        ), patch("app.get_family_activity_insights", return_value={}), patch(
-            "app.get_family_members", return_value=family_members
-        ), patch("app.get_profile_details", return_value=None):
+            "attendance_app.services.get_current_announcement", return_value=None
+        ), patch("attendance_app.services.get_family_activity_insights", return_value={}), patch(
+            "attendance_app.services.get_family_members", return_value=family_members
+        ), patch("attendance_app.services.get_profile_details", return_value=None):
             response = self.client.get("/")
 
         self.assertEqual(response.status_code, 200)
@@ -244,7 +244,7 @@ class FamilyActivityTests(unittest.TestCase):
         connection = Mock()
         connection.cursor.return_value = cursor
 
-        with patch("app.get_db_connection", return_value=connection):
+        with patch("attendance_app.database.get_db_connection", return_value=connection):
             closed = close_open_attendance_by_id(42, time(11, 30))
 
         self.assertTrue(closed)
@@ -271,11 +271,11 @@ class FamilyActivityTests(unittest.TestCase):
                 "out_time": "14:28:21",
             },
         }
-        with patch("app.get_amenities", return_value=[]), patch(
-            "app.get_current_occupancy", return_value=[]
-        ), patch("app.get_current_announcement", return_value=None), patch(
-            "app.get_family_activity_insights", return_value=insights
-        ), patch("app.get_family_members", return_value=[]):
+        with patch("attendance_app.services.get_amenities", return_value=[]), patch(
+            "attendance_app.services.get_current_occupancy", return_value=[]
+        ), patch("attendance_app.services.get_current_announcement", return_value=None), patch(
+            "attendance_app.services.get_family_activity_insights", return_value=insights
+        ), patch("attendance_app.services.get_family_members", return_value=[]):
             response = self.client.get("/")
 
         self.assertEqual(response.status_code, 200)

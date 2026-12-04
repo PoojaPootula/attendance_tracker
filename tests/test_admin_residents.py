@@ -36,7 +36,7 @@ class AdminResidentsRouteTests(unittest.TestCase):
         connection = Mock()
         connection.cursor.return_value = cursor
 
-        with patch("app.get_db_connection", return_value=connection):
+        with patch("attendance_app.database.get_db_connection", return_value=connection):
             dashboard = get_attendance_dashboard(
                 "custom",
                 "2026-12-01",
@@ -134,17 +134,17 @@ class AdminResidentsRouteTests(unittest.TestCase):
             "city": "Pune",
             "flats": ["A-602"],
         }]
-        with patch("app.get_pending_residents", return_value=pending), patch(
-            "app.get_admin_analytics",
+        with patch("attendance_app.services.get_pending_residents", return_value=pending), patch(
+            "attendance_app.services.get_admin_analytics",
             return_value=analytics,
-        ), patch("app.get_current_announcement", return_value=None), patch(
-            "app.get_attendance_dashboard",
+        ), patch("attendance_app.services.get_current_announcement", return_value=None), patch(
+            "attendance_app.services.get_attendance_dashboard",
             return_value=attendance_dashboard,
         ), patch(
-            "app.get_current_occupancy",
+            "attendance_app.services.get_current_occupancy",
             return_value=amenity_settings,
         ), patch(
-            "app.get_society_management_data",
+            "attendance_app.services.get_society_management_data",
             return_value=society_management,
         ):
             admin_page = self.client.get("/admin")
@@ -201,13 +201,13 @@ class AdminResidentsRouteTests(unittest.TestCase):
             "start_date": "2026-12-01",
             "end_date": "2026-12-03",
         }
-        with patch("app.get_pending_residents", return_value=[]), patch(
-            "app.get_admin_analytics", return_value={}
-        ), patch("app.get_current_announcement", return_value=None), patch(
-            "app.get_attendance_dashboard",
+        with patch("attendance_app.services.get_pending_residents", return_value=[]), patch(
+            "attendance_app.services.get_admin_analytics", return_value={}
+        ), patch("attendance_app.services.get_current_announcement", return_value=None), patch(
+            "attendance_app.services.get_attendance_dashboard",
             return_value=attendance_dashboard,
         ) as get_attendance_dashboard, patch(
-            "app.get_current_occupancy",
+            "attendance_app.services.get_current_occupancy",
             return_value=[],
         ):
             response = self.client.get(
@@ -229,7 +229,7 @@ class AdminResidentsRouteTests(unittest.TestCase):
         with self.client.session_transaction() as session:
             session["is_admin"] = True
 
-        with patch("app.close_open_attendance_by_id", return_value=True) as close:
+        with patch("attendance_app.services.close_open_attendance_by_id", return_value=True) as close:
             response = self.client.post("/admin/attendance/42/checkout")
 
         self.assertEqual(response.status_code, 302)
@@ -240,7 +240,7 @@ class AdminResidentsRouteTests(unittest.TestCase):
         with self.client.session_transaction() as session:
             session["is_admin"] = True
 
-        with patch("app.close_open_attendance_by_id", return_value=False):
+        with patch("attendance_app.services.close_open_attendance_by_id", return_value=False):
             response = self.client.post("/admin/attendance/42/checkout")
 
         self.assertEqual(response.status_code, 302)
@@ -251,7 +251,7 @@ class AdminResidentsRouteTests(unittest.TestCase):
             )
 
     def test_non_admin_cannot_manually_close_an_open_attendance_record(self):
-        with patch("app.close_open_attendance_by_id") as close:
+        with patch("attendance_app.services.close_open_attendance_by_id") as close:
             response = self.client.post("/admin/attendance/42/checkout")
 
         self.assertEqual(response.status_code, 302)
@@ -261,7 +261,7 @@ class AdminResidentsRouteTests(unittest.TestCase):
         with self.client.session_transaction() as session:
             session["is_admin"] = True
 
-        with patch("app.approve_resident") as approve_resident:
+        with patch("attendance_app.services.approve_resident") as approve_resident:
             response = self.client.post("/approve-resident/RESIDENT1")
 
         self.assertEqual(response.status_code, 302)
@@ -274,7 +274,7 @@ class AdminResidentsRouteTests(unittest.TestCase):
         connection = Mock()
         connection.cursor.return_value = cursor
 
-        with patch("app.get_db_connection", return_value=connection):
+        with patch("attendance_app.database.get_db_connection", return_value=connection):
             rejected = reject_resident("RESIDENT1")
 
         self.assertTrue(rejected)
@@ -288,7 +288,7 @@ class AdminResidentsRouteTests(unittest.TestCase):
         with self.client.session_transaction() as session:
             session["is_admin"] = True
 
-        with patch("app.reject_resident", return_value=True) as reject:
+        with patch("attendance_app.services.reject_resident", return_value=True) as reject:
             response = self.client.post("/reject-resident/RESIDENT1")
 
         self.assertEqual(response.status_code, 302)
@@ -296,17 +296,17 @@ class AdminResidentsRouteTests(unittest.TestCase):
         reject.assert_called_once_with("RESIDENT1")
 
     def test_non_admin_cannot_view_or_approve_residents(self):
-        with patch("app.get_pending_residents") as get_pending_residents:
+        with patch("attendance_app.services.get_pending_residents") as get_pending_residents:
             response = self.client.get("/admin/residents")
         self.assertEqual(response.status_code, 302)
         get_pending_residents.assert_not_called()
 
-        with patch("app.approve_resident") as approve_resident:
+        with patch("attendance_app.services.approve_resident") as approve_resident:
             response = self.client.post("/approve-resident/RESIDENT1")
         self.assertEqual(response.status_code, 302)
         approve_resident.assert_not_called()
 
-        with patch("app.reject_resident") as reject_resident:
+        with patch("attendance_app.services.reject_resident") as reject_resident:
             response = self.client.post("/reject-resident/RESIDENT1")
         self.assertEqual(response.status_code, 302)
         reject_resident.assert_not_called()

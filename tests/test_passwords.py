@@ -25,10 +25,10 @@ class PasswordValidationTests(unittest.TestCase):
     def test_registration_rejects_weak_password_before_database_write(self):
         app.config["TESTING"] = True
         with app.test_client() as client:
-            with patch("app.get_active_societies", return_value=[
+            with patch("attendance_app.services.get_active_societies", return_value=[
                 {"society_id": 1, "society_name": "Ivy Apartments"},
-            ]), patch("app.get_active_flats", return_value=["A12/234"]), patch(
-                "app.get_db_connection"
+            ]), patch("attendance_app.services.get_active_flats", return_value=["A12/234"]), patch(
+                "attendance_app.database.get_db_connection"
             ) as get_db_connection:
                 response = client.post("/register", data={
                     "name": "Pooja Pootula",
@@ -51,10 +51,10 @@ class PasswordValidationTests(unittest.TestCase):
         password = "P@ssword1234"
 
         with app.test_client() as client:
-            with patch("app.get_active_societies", return_value=[
+            with patch("attendance_app.services.get_active_societies", return_value=[
                 {"society_id": 2, "society_name": "Ivy Apartments"},
-            ]), patch("app.get_active_flats", return_value=["A12/234"]), patch(
-                "app.get_db_connection", return_value=connection
+            ]), patch("attendance_app.services.get_active_flats", return_value=["A12/234"]), patch(
+                "attendance_app.database.get_db_connection", return_value=connection
             ):
                 response = client.post("/register", data={
                     "name": "Pooja Pootula",
@@ -92,7 +92,7 @@ class PasswordValidationTests(unittest.TestCase):
         update_connection.cursor.return_value = update_cursor
 
         with patch(
-            "app.get_db_connection",
+            "attendance_app.database.get_db_connection",
             side_effect=[lookup_connection, update_connection],
         ):
             user = authenticate_user("9876543210", "legacy-password")

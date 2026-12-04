@@ -1,0 +1,52 @@
+            <section id="announcements-section" class="admin-section" style="display:none">
+                <h2>Community Announcement</h2>
+                <p class="announcement-description">
+                    Publish one current notice. A new notice replaces the previous one.
+                </p>
+
+                {% if announcement_errors %}
+                <div class="announcement-error" role="alert">
+                    {% for error in announcement_errors %}
+                    <p>{{ error }}</p>
+                    {% endfor %}
+                </div>
+                {% endif %}
+
+                <form method="POST" action="{{ url_for('admin.publish_announcement') }}">
+                    <label class="announcement-field-label" for="announcement-title">
+                        Announcement title
+                    </label>
+                    <input
+                        id="announcement-title"
+                        name="title"
+                        type="text"
+                        maxlength="200"
+                        value="{{ announcement_title_value }}"
+                        required>
+                    <label class="announcement-field-label" for="announcement-message">
+                        Message for residents
+                    </label>
+                    <textarea
+                        id="announcement-message"
+                        name="message"
+                        rows="4"
+                        maxlength="500"
+                        required>{{ announcement_message_value }}</textarea>
+                    <div class="announcement-form-footer">
+                        <small>Title: up to 200 characters. Message: up to 500 characters.</small>
+                        <button class="publish-announcement" type="submit">Publish Notice</button>
+                    </div>
+                </form>
+
+                {% if announcement %}
+                <div class="current-announcement">
+                    <h3>🟢 Currently Live</h3>
+                    <h4>{{ announcement.title }}</h4>
+                    <p>{{ announcement.message }}</p>
+                    <small>Published: {{ announcement.created_at }}</small>
+                    <form method="POST" action="{{ url_for('admin.remove_announcement') }}">
+                        <button class="clear-announcement" type="submit">Clear Notice</button>
+                    </form>
+                </div>
+                {% endif %}
+            </section>

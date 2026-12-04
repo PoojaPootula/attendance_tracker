@@ -1,0 +1,96 @@
+            <section id="amenities-section" class="admin-section" style="display:none">
+                <h2>Amenity Status</h2>
+                <p class="analytics-description">
+                    Manage capacity and maintenance mode. Check-ins are blocked while an amenity
+                    is under maintenance or has no capacity configured.
+                </p>
+                <form class="amenity-create-form" method="POST"
+                    action="{{ url_for('admin.create_amenity') }}">
+                    <div class="amenity-create-field">
+                        <label for="new-amenity-name">Add an amenity</label>
+                        <input id="new-amenity-name" type="text" name="amenity_name"
+                            maxlength="100" placeholder="e.g. Yoga Studio" required>
+                    </div>
+                    <div class="amenity-create-field amenity-create-capacity">
+                        <label for="new-amenity-capacity">Maximum capacity (optional)</label>
+                        <input id="new-amenity-capacity" type="number" name="max_capacity"
+                            min="1" max="2147483647" step="1" placeholder="Set capacity">
+                    </div>
+                    <button type="submit">Add Amenity</button>
+                </form>
+                <div class="amenity-management-grid">
+                    {% for amenity in amenity_settings %}
+                    {% set amenity_active = amenity.is_active|default(true) %}
+                    <article class="amenity-management-card">
+                        <div class="amenity-management-heading">
+                            <div>
+                                <h3>{{ amenity.purpose|title }}</h3>
+                                <span class="amenity-status-pill {% if not amenity_active %}status-inactive{% elif amenity.maintenance_mode %}status-maintenance{% else %}status-active{% endif %}">
+                                    {% if not amenity_active %}Disabled{% elif amenity.maintenance_mode %}Under Maintenance{% else %}Active{% endif %}
+                                </span>
+                            </div>
+                            <span class="amenity-icon">
+                                {{ amenity.emoji or '🏢' }}
+                            </span>
+                        </div>
+                        <div class="amenity-capacity-snapshot">
+                            <h4>Current Occupancy Snapshot</h4>
+                            <p>
+                                {% if amenity.max_capacity is not none %}
+                                {{ amenity.count }} /
+                                {{ amenity.max_capacity }}
+                                currently inside
+                                {% else %}
+                                {{ amenity.count }} currently inside; capacity not set
+                                {% endif %}
+                            </p>
+                        </div>
+                        <form class="amenity-status-form" method="POST"
+                            action="{{ url_for('admin.change_amenity_status', amenity_id=amenity.amenity_id) }}">
+                            {% if amenity_active %}
+                            <button type="submit" name="is_active" value="false"
+                                {% if amenity.count > 0 %}disabled{% endif %}>
+                                Disable Amenity
+                            </button>
+                            {% if amenity.count > 0 %}
+                            <small>Residents are checked in; wait until they check out to disable.</small>
+                            {% endif %}
+                            {% else %}
+                            <button type="submit" name="is_active" value="true">
+                                Enable Amenity
+                            </button>
+                            {% endif %}
+                        </form>
+                        <form
+                            class="amenity-settings-form"
+                            method="POST"
+                            action="{{ url_for('admin.save_amenity_settings', amenity_id=amenity.amenity_id) }}">
+                            <h4>Capacity Management</h4>
+                            <label for="capacity-{{ amenity.amenity_id }}">Maximum capacity</label>
+                            <input
+                                id="capacity-{{ amenity.amenity_id }}"
+                                name="max_capacity"
+                                type="number"
+                                min="1"
+                                max="2147483647"
+                                step="1"
+                                value="{{ amenity.max_capacity if amenity.max_capacity is not none else '' }}"
+                                placeholder="Set capacity">
+                            <small>Enter a positive capacity. Leave blank to keep the current value.</small>
+                            <label class="maintenance-toggle">
+                                <input
+                                    type="checkbox"
+                                    name="maintenance_mode"
+                                    {% if amenity.maintenance_mode %}checked{% endif %}>
+                                Maintenance Mode
+                            </label>
+                            <button type="submit" class="save-amenity-settings">
+                                Save Settings
+                            </button>
+                        </form>
+                    </article>
+                    {% else %}
+                    <p class="attendance-empty-state">No amenities are configured.</p>
+                    {% endfor %}
+                </div>
+            </section>

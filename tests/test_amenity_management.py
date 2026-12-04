@@ -32,7 +32,7 @@ class AmenityManagementTests(unittest.TestCase):
         connection.cursor.return_value = cursor
         cursor.fetchall.return_value = []
 
-        with patch("app.get_db_connection", return_value=connection):
+        with patch("attendance_app.database.get_db_connection", return_value=connection):
             self.assertEqual(get_amenities(), [])
 
         self.assertIn("WHERE is_active = TRUE", cursor.execute.call_args.args[0])
@@ -40,7 +40,7 @@ class AmenityManagementTests(unittest.TestCase):
     def test_admin_can_add_an_amenity(self):
         self.sign_in_as_admin()
 
-        with patch("app.add_amenity", return_value=True) as add_amenity:
+        with patch("attendance_app.services.add_amenity", return_value=True) as add_amenity:
             response = self.client.post(
                 "/admin/amenities",
                 data={"amenity_name": "Yoga Studio", "max_capacity": "18"},
@@ -50,7 +50,7 @@ class AmenityManagementTests(unittest.TestCase):
         add_amenity.assert_called_once_with("Yoga Studio", 18)
 
     def test_non_admin_cannot_add_an_amenity(self):
-        with patch("app.add_amenity") as add_amenity:
+        with patch("attendance_app.services.add_amenity") as add_amenity:
             response = self.client.post(
                 "/admin/amenities",
                 data={"amenity_name": "Yoga Studio"},
@@ -63,12 +63,12 @@ class AmenityManagementTests(unittest.TestCase):
         self.sign_in_as_admin()
 
         with patch(
-            "app.get_amenity_details",
+            "attendance_app.services.get_amenity_details",
             return_value={"amenity_id": 8, "is_active": True},
         ), patch(
-            "app.get_current_occupancy",
+            "attendance_app.services.get_current_occupancy",
             return_value=[{"amenity_id": 8, "count": 0}],
-        ), patch("app.set_amenity_active") as set_active:
+        ), patch("attendance_app.services.set_amenity_active") as set_active:
             response = self.client.post(
                 "/admin/amenities/8/status",
                 data={"is_active": "false"},
@@ -81,10 +81,10 @@ class AmenityManagementTests(unittest.TestCase):
         self.sign_in_as_admin()
 
         with patch(
-            "app.get_amenity_details",
+            "attendance_app.services.get_amenity_details",
             return_value={"amenity_id": 8, "is_active": False},
-        ), patch("app.get_current_occupancy") as get_occupancy, patch(
-            "app.set_amenity_active"
+        ), patch("attendance_app.services.get_current_occupancy") as get_occupancy, patch(
+            "attendance_app.services.set_amenity_active"
         ) as set_active:
             response = self.client.post(
                 "/admin/amenities/8/status",
@@ -99,12 +99,12 @@ class AmenityManagementTests(unittest.TestCase):
         self.sign_in_as_admin()
 
         with patch(
-            "app.get_amenity_details",
+            "attendance_app.services.get_amenity_details",
             return_value={"amenity_id": 8, "is_active": True},
         ), patch(
-            "app.get_current_occupancy",
+            "attendance_app.services.get_current_occupancy",
             return_value=[{"amenity_id": 8, "count": 1}],
-        ), patch("app.set_amenity_active") as set_active:
+        ), patch("attendance_app.services.set_amenity_active") as set_active:
             response = self.client.post(
                 "/admin/amenities/8/status",
                 data={"is_active": "false"},
@@ -118,8 +118,8 @@ class AmenityManagementTests(unittest.TestCase):
     def test_admin_can_save_capacity_and_maintenance_mode(self):
         self.sign_in_as_admin()
 
-        with patch("app.get_amenity_details", return_value={"amenity_id": 2}), patch(
-            "app.update_amenity_settings"
+        with patch("attendance_app.services.get_amenity_details", return_value={"amenity_id": 2}), patch(
+            "attendance_app.services.update_amenity_settings"
         ) as update_settings:
             response = self.client.post(
                 "/admin/amenities/2",
@@ -134,9 +134,9 @@ class AmenityManagementTests(unittest.TestCase):
         self.sign_in_as_admin()
 
         with patch(
-            "app.get_amenity_details",
+            "attendance_app.services.get_amenity_details",
             return_value={"amenity_id": 2, "max_capacity": 24},
-        ), patch("app.update_amenity_settings") as update_settings:
+        ), patch("attendance_app.services.update_amenity_settings") as update_settings:
             response = self.client.post(
                 "/admin/amenities/2",
                 data={"max_capacity": "24"},
@@ -148,8 +148,8 @@ class AmenityManagementTests(unittest.TestCase):
     def test_invalid_capacity_does_not_update_amenity(self):
         self.sign_in_as_admin()
 
-        with patch("app.get_amenity_details", return_value={"amenity_id": 2}), patch(
-            "app.update_amenity_settings"
+        with patch("attendance_app.services.get_amenity_details", return_value={"amenity_id": 2}), patch(
+            "attendance_app.services.update_amenity_settings"
         ) as update_settings:
             response = self.client.post(
                 "/admin/amenities/2",
@@ -162,8 +162,8 @@ class AmenityManagementTests(unittest.TestCase):
             self.assertIn("Capacity must be between 1", session["_flashes"][0][1])
 
     def test_non_admin_cannot_change_amenity_settings(self):
-        with patch("app.get_amenity_details") as get_amenity_details, patch(
-            "app.update_amenity_settings"
+        with patch("attendance_app.services.get_amenity_details") as get_amenity_details, patch(
+            "attendance_app.services.update_amenity_settings"
         ) as update_settings:
             response = self.client.post(
                 "/admin/amenities/2",
@@ -179,9 +179,9 @@ class AmenityManagementTests(unittest.TestCase):
             session["resident_id"] = "RESIDENT1"
 
         with patch(
-            "app.get_amenity_checkin_error",
+            "attendance_app.services.get_amenity_checkin_error",
             return_value="This amenity is under maintenance. Check-in is disabled.",
-        ), patch("app.write_to_sheet") as write_to_sheet:
+        ), patch("attendance_app.services.write_to_sheet") as write_to_sheet:
             response = self.client.post(
                 "/family-checkin",
                 data={
@@ -201,12 +201,12 @@ class AmenityManagementTests(unittest.TestCase):
             "flat": "A1",
         }
         amenity = {"amenity_id": 4, "amenity_name": "Swimming Pool"}
-        with patch("app.get_resident_details", return_value=resident), patch(
-            "app.get_amenities", return_value=[]
-        ), patch("app.get_amenity_details", return_value=amenity), patch(
-            "app.get_amenity_checkin_error",
+        with patch("attendance_app.services.get_resident_details", return_value=resident), patch(
+            "attendance_app.services.get_amenities", return_value=[]
+        ), patch("attendance_app.services.get_amenity_details", return_value=amenity), patch(
+            "attendance_app.services.get_amenity_checkin_error",
             return_value="This amenity is under maintenance. Check-in is disabled.",
-        ), patch("app.write_to_sheet") as write_to_sheet:
+        ), patch("attendance_app.services.write_to_sheet") as write_to_sheet:
             quick_response = self.client.post(
                 "/quick-checkin",
                 data={"amenity_name": "Swimming Pool", "action": "in"},
@@ -233,12 +233,12 @@ class AmenityManagementTests(unittest.TestCase):
             "name": "Resident One",
             "flat": "A1",
         }
-        with patch("app.get_resident_details", return_value=resident), patch(
-            "app.get_amenity_checkin_error"
+        with patch("attendance_app.services.get_resident_details", return_value=resident), patch(
+            "attendance_app.services.get_amenity_checkin_error"
         ) as checkin_error, patch(
-            "app.get_active_members",
+            "attendance_app.services.get_active_members",
             return_value=[{"name": "Resident One"}],
-        ), patch("app.update_out_time") as update_out_time:
+        ), patch("attendance_app.services.update_out_time") as update_out_time:
             response = self.client.post(
                 "/family-checkin",
                 data={
@@ -254,7 +254,7 @@ class AmenityManagementTests(unittest.TestCase):
 
     def test_maintenance_and_capacity_errors_are_reported(self):
         with patch(
-            "app.get_current_occupancy",
+            "attendance_app.amenities.get_current_occupancy",
             return_value=[{
                 "purpose": "Swimming Pool",
                 "maintenance_mode": True,
@@ -270,7 +270,7 @@ class AmenityManagementTests(unittest.TestCase):
         )
 
         with patch(
-            "app.get_current_occupancy",
+            "attendance_app.amenities.get_current_occupancy",
             return_value=[{
                 "purpose": "Swimming Pool",
                 "maintenance_mode": False,
@@ -286,7 +286,7 @@ class AmenityManagementTests(unittest.TestCase):
         )
 
         with patch(
-            "app.get_current_occupancy",
+            "attendance_app.amenities.get_current_occupancy",
             return_value=[{
                 "purpose": "Swimming Pool",
                 "maintenance_mode": False,
@@ -318,13 +318,13 @@ class AmenityManagementTests(unittest.TestCase):
             "count": 3,
             "checked_in": False,
         }]
-        with patch("app.get_amenities", return_value=[]), patch(
-            "app.get_current_occupancy",
+        with patch("attendance_app.services.get_amenities", return_value=[]), patch(
+            "attendance_app.services.get_current_occupancy",
             return_value=occupancy,
-        ), patch("app.get_current_announcement", return_value=None), patch(
-            "app.get_family_activity_insights", return_value={}
-        ), patch("app.get_family_members", return_value=[]), patch(
-            "app.get_active_members", return_value=[]
+        ), patch("attendance_app.services.get_current_announcement", return_value=None), patch(
+            "attendance_app.services.get_family_activity_insights", return_value={}
+        ), patch("attendance_app.services.get_family_members", return_value=[]), patch(
+            "attendance_app.services.get_active_members", return_value=[]
         ):
             response = self.client.get("/")
 

@@ -1,0 +1,130 @@
+        <div class="card">
+            <h3>Community Activity</h3>
+            <p>People enjoying the amenities right now!</p>
+            <div class="occupancy-container">
+                {% for item in occupancy %}
+                <div class="occupancy-card">
+                    {% set amenity_name = item.purpose|lower %}
+                    <h1>
+                        {{ item.emoji or '🏢' }}
+                    </h1>
+                    <h2>{{ item.purpose }}</h2>
+                    <span class="amenity-status-pill {% if item.maintenance_mode %}status-maintenance{% else %}status-active{% endif %}">
+                        {% if item.maintenance_mode %}Under Maintenance{% else %}Active{% endif %}
+                    </span>
+                    <p class="occupancy-snapshot">
+                        Current Occupancy:
+                        {% if item.max_capacity is not none %}
+                        {{ item.count }} / {{ item.max_capacity }}
+                        {% else %}
+                        {{ item.count }} checked in
+                        {% endif %}
+                    </p>
+                    <p>
+                        {% if amenity_name == 'gym' or amenity_name == 'yoga' %}Getting Active
+                        {% elif 'tennis' in amenity_name or 'basketball' in amenity_name or 'football' in amenity_name or 'soccer' in amenity_name or 'cricket' in amenity_name %}Currently playing
+                        {% elif 'carrom' in amenity_name or 'chess' in amenity_name %}Currently playing
+                        {% elif 'pool' in amenity_name %}Currently swimming
+                        {% elif 'garden' in amenity_name or 'park' in amenity_name %}Currently enjoying the outdoors
+                        {% else %}Currently using
+                        {% endif %}
+                    </p>
+                    {% if item.maintenance_mode %}
+                    <p class="amenity-unavailable-message">
+                        Under Maintenance - Check In Disabled
+                    </p>
+                    {% elif item.max_capacity is none %}
+                    <p class="amenity-unavailable-message">
+                        Capacity not set - Check In Disabled
+                    </p>
+                    {% elif item.count >= item.max_capacity %}
+                    <p class="full-message">
+                        This amenity is currently full. Please wait for someone to check out.</p>
+                    {% endif %}
+                    {% if logged_in_user %}
+                    {% if item.available_member_names %}
+                    <button type="button" class="checkin-btn"
+                        data-amenity="{{ item.purpose }}"
+                        data-amenity-id="{{ item.amenity_id }}"
+                        data-action="in"
+                        data-members="{{ item.available_member_names|tojson|forceescape }}"
+                        onclick="openModal(this)"
+                        {% if item.maintenance_mode or item.max_capacity is none or item.count >= item.max_capacity %}disabled{% endif %}>
+                        {% if item.maintenance_mode %}Check In Disabled
+                        {% elif item.max_capacity is none %}Capacity Not Set
+                        {% elif item.count >= item.max_capacity %}Full
+                        {% else %}Check In{% endif %}
+                    </button>
+                    {% endif %}
+                    {% if item.active_member_names %}
+                    <button type="button" class="checkin-btn"
+                        data-amenity="{{ item.purpose }}"
+                        data-amenity-id="{{ item.amenity_id }}"
+                        data-action="out"
+                        data-members="{{ item.active_member_names|tojson|forceescape }}"
+                        onclick="openModal(this)">
+                        Check Out
+                    </button>
+                    {% endif %}
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+            {% if logged_in_user %}
+
+            <div id="memberModal" class="modal">
+
+                <div class="modal-content">
+
+                    <button type="button" class="close-modal" onclick="closeModal()">
+
+                        ×
+
+                    </button>
+
+                    <h2>
+                        Who is using this amenity?
+                    </h2>
+
+                    <form method="POST" action="/family-checkin">
+
+                        <input type="hidden" id="selectedAmenity" name="amenity_name">
+
+                        <input type="hidden" id="selectedAmenityId" name="amenity_id">
+
+                        <input type="hidden" id="selectedAction" name="action">
+
+                        <div id="memberOptions">
+                            {% for member_name in household_member_names %}
+                            <div data-member-option data-member-name="{{ member_name }}">
+                                <label>
+                                    <input type="radio" name="member"
+                                        value="{% if member_name == logged_in_user %}Me{% else %}{{ member_name }}{% endif %}"
+                                        {% if member_name == logged_in_user %}checked{% endif %}>
+                                    {% if member_name == logged_in_user %}Me{% else %}{{ member_name }}{% endif %}
+                                </label>
+                            </div>
+                            {% endfor %}
+                        </div>
+
+                        <p id="noActiveMemberMessage" hidden>
+                            No eligible family members are available for this action.
+                        </p>
+
+                        <button type="submit" class="checkin-btn" id="memberModalSubmit">
+
+                            Continue
+
+                        </button>
+
+                    </form>
+
+                </div>
+
+            </div>
+
+            {% endif %}
+
+
+
+        </div>

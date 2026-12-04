@@ -1,4 +1,12 @@
 # attendance_tracker
+
+## Application structure
+
+`app.py` remains the Flask entry point (`app:app`). The `attendance_app/` package
+contains the app factory, domain services, and route Blueprints. Admin and home
+pages are composed from Jinja partials under `templates/partials/`; their page
+scripts are in `static/js/`.
+
 Current Status
 
 ✅ Attendance Registration

@@ -34,7 +34,7 @@
                     value="{{ name or '' }}" autocomplete="name" required>
 
                 <select id="society-id" name="society_id"
-                    data-flats-url="{{ url_for('society_flats', society_id=0) }}"
+                    data-flats-url="{{ url_for('registration.society_flats', society_id=0) }}"
                     aria-label="Society" required>
                     <option value="">Select your society</option>
                     {% for society in societies %}
@@ -122,7 +122,7 @@
             <details id="society-request" class="society-request"
                 {% if society_request_errors or selected_society_id == 'not-listed' %}open{% endif %}>
                 <summary>Can't find your society? Request it</summary>
-                <form method="POST" action="{{ url_for('request_society') }}">
+                <form method="POST" action="{{ url_for('registration.request_society') }}">
                     {% set request_values = society_request_values or {} %}
                     <input type="text" name="society_name" placeholder="Society name"
                         maxlength="100" value="{{ request_values.get('society_name', '') }}" required>

@@ -1,0 +1,25 @@
+            <section id="analytics-section" class="admin-section" style="display:none">
+                <h2>Community Analytics</h2>
+                <p class="analytics-description">
+                    Attendance activity and approved resident accounts.
+                </p>
+                <div class="analytics-grid">
+                    <article class="analytics-card">
+                        <h3>Today's Check-ins</h3>
+                        <p class="analytics-value">{{ analytics.todays_checkins or 0 }}</p>
+                        <p class="analytics-caption">Recorded today</p>
+                    </article>
+                    <article class="analytics-card">
+                        <h3>Most Popular Amenity</h3>
+                        <p class="analytics-value">
+                            {{ analytics.most_popular_amenity or "No check-ins yet" }}
+                        </p>
+                        <p class="analytics-caption">Based on all-time check-ins</p>
+                    </article>
+                    <article class="analytics-card">
+                        <h3>Total Active Residents</h3>
+                        <p class="analytics-value">{{ analytics.active_residents or 0 }}</p>
+                        <p class="analytics-caption">Approved resident accounts</p>
+                    </article>
+                </div>
+            </section>

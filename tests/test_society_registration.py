@@ -16,7 +16,7 @@ class SocietyRegistrationTests(unittest.TestCase):
             "society_name": "Ivy Apartments",
             "city": "Pune",
         }]
-        with patch("app.get_active_societies", return_value=societies):
+        with patch("attendance_app.services.get_active_societies", return_value=societies):
             response = self.client.get("/register")
 
         self.assertEqual(response.status_code, 200)
@@ -29,10 +29,10 @@ class SocietyRegistrationTests(unittest.TestCase):
         self.assertIn(b'name="owner_mobile"', response.data)
 
     def test_tenant_registration_requires_owner_contact_details(self):
-        with patch("app.get_active_societies", return_value=[
+        with patch("attendance_app.services.get_active_societies", return_value=[
             {"society_id": 1, "society_name": "Ivy Apartments"},
-        ]), patch("app.get_active_flats", return_value=["A-602"]), patch(
-            "app.get_db_connection"
+        ]), patch("attendance_app.services.get_active_flats", return_value=["A-602"]), patch(
+            "attendance_app.database.get_db_connection"
         ) as get_db_connection:
             response = self.client.post("/register", data={
                 "name": "Tenant Resident",
@@ -55,10 +55,10 @@ class SocietyRegistrationTests(unittest.TestCase):
         connection = Mock()
         connection.cursor.return_value = cursor
 
-        with patch("app.get_active_societies", return_value=[
+        with patch("attendance_app.services.get_active_societies", return_value=[
             {"society_id": 1, "society_name": "Ivy Apartments"},
-        ]), patch("app.get_active_flats", return_value=["A-602"]), patch(
-            "app.get_db_connection", return_value=connection
+        ]), patch("attendance_app.services.get_active_flats", return_value=["A-602"]), patch(
+            "attendance_app.database.get_db_connection", return_value=connection
         ):
             response = self.client.post("/register", data={
                 "name": "Tenant Resident",
@@ -77,10 +77,10 @@ class SocietyRegistrationTests(unittest.TestCase):
         connection.commit.assert_called_once()
 
     def test_registration_rejects_flat_not_listed_for_the_selected_society(self):
-        with patch("app.get_active_societies", return_value=[
+        with patch("attendance_app.services.get_active_societies", return_value=[
             {"society_id": 1, "society_name": "Ivy Apartments"},
-        ]), patch("app.get_active_flats", return_value=["A-602"]), patch(
-            "app.get_db_connection"
+        ]), patch("attendance_app.services.get_active_flats", return_value=["A-602"]), patch(
+            "attendance_app.database.get_db_connection"
         ) as get_db_connection:
             response = self.client.post("/register", data={
                 "name": "Pooja Pootula",
@@ -96,8 +96,8 @@ class SocietyRegistrationTests(unittest.TestCase):
         get_db_connection.assert_not_called()
 
     def test_society_request_is_sent_to_the_super_admin(self):
-        with patch("app.send_society_request") as send_request, patch(
-            "app.get_active_societies", return_value=[]
+        with patch("attendance_app.services.send_society_request") as send_request, patch(
+            "attendance_app.services.get_active_societies", return_value=[]
         ):
             response = self.client.post("/request-society", data={
                 "society_name": "New Gardens",
@@ -151,7 +151,7 @@ class SocietyRegistrationTests(unittest.TestCase):
         connection = Mock()
         connection.cursor.return_value = cursor
 
-        with patch("app.get_db_connection", return_value=connection):
+        with patch("attendance_app.database.get_db_connection", return_value=connection):
             response = self.client.get("/societies/1/flats")
 
         self.assertEqual(response.status_code, 200)
@@ -162,7 +162,7 @@ class SocietyRegistrationTests(unittest.TestCase):
         with self.client.session_transaction() as session:
             session["is_admin"] = True
 
-        with patch("app.get_db_connection") as get_db_connection:
+        with patch("attendance_app.database.get_db_connection") as get_db_connection:
             response = self.client.post(
                 "/admin/societies/1/flats",
                 data={"flat_number": "A-602"},
@@ -181,7 +181,7 @@ class SocietyRegistrationTests(unittest.TestCase):
         cursor.fetchone.side_effect = [(1,), None]
         connection = Mock()
         connection.cursor.return_value = cursor
-        with patch("app.get_db_connection", return_value=connection):
+        with patch("attendance_app.database.get_db_connection", return_value=connection):
             response = self.client.post(
                 "/admin/societies/1/flats",
                 data={"flat_number": "A-602"},

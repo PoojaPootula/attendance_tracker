@@ -1,0 +1,200 @@
+            <section id="attendance-section" class="admin-section" style="display:none">
+                <h2>Recent Activity</h2>
+                <div class="analytics-grid attendance-summary-grid">
+                    <article class="analytics-card">
+                        <h3>Today</h3>
+                        <p class="analytics-value">{{ attendance_dashboard.summary.today_checkins or 0 }}</p>
+                        <p class="analytics-caption">Check-ins</p>
+                    </article>
+                    <article class="analytics-card">
+                        <h3>Last 7 Days</h3>
+                        <p class="analytics-value">{{ attendance_dashboard.summary.last_7_days_checkins or 0 }}</p>
+                        <p class="analytics-caption">Check-ins this week</p>
+                    </article>
+                    <article class="analytics-card">
+                        <h3>Last 30 Days</h3>
+                        <p class="analytics-value">{{ attendance_dashboard.summary.last_30_days_checkins or 0 }}</p>
+                        <p class="analytics-caption">Check-ins</p>
+                    </article>
+                </div>
+
+                <div class="attendance-filters">
+                    <h3>Filter activity</h3>
+                    {% if attendance_filter_error %}
+                    <p class="attendance-filter-error" role="alert">
+                        {{ attendance_filter_error }}
+                    </p>
+                    {% endif %}
+                    <form method="GET" action="{{ url_for('admin.admin') }}#attendance-section">
+                        <input
+                            type="hidden"
+                            name="amenity"
+                            value="{{ attendance_dashboard.selected_amenity or '' }}">
+                        <div class="attendance-date-controls">
+                            <label for="attendance-period">Date range</label>
+                            <select
+                                id="attendance-period"
+                                name="period"
+                                onchange="toggleCustomAttendanceDates()">
+                                <option value="today" {% if attendance_dashboard.period == "today" %}selected{% endif %}>Today</option>
+                                <option value="last_7_days" {% if attendance_dashboard.period == "last_7_days" %}selected{% endif %}>Last 7 Days</option>
+                                <option value="last_30_days" {% if attendance_dashboard.period == "last_30_days" %}selected{% endif %}>Last 30 Days</option>
+                                <option value="custom" {% if attendance_dashboard.period == "custom" %}selected{% endif %}>Custom</option>
+                            </select>
+                            <div id="custom-attendance-dates" class="custom-attendance-dates">
+                                <label for="attendance-start-date">From</label>
+                                <input
+                                    id="attendance-start-date"
+                                    name="start_date"
+                                    type="date"
+                                    value="{{ attendance_dashboard.start_date }}">
+                                <label for="attendance-end-date">To</label>
+                                <input
+                                    id="attendance-end-date"
+                                    name="end_date"
+                                    type="date"
+                                    value="{{ attendance_dashboard.end_date }}">
+                            </div>
+                            <button type="submit" class="attendance-apply-filter">Apply dates</button>
+                        </div>
+                    </form>
+
+                    <div class="amenity-filter-chips" aria-label="Filter by amenity">
+                        <span>Filter:</span>
+                        <a
+                            class="amenity-filter-chip {% if not attendance_dashboard.selected_amenity %}is-selected{% endif %}"
+                            href="{{ url_for('admin.admin', period=attendance_dashboard.period, start_date=attendance_dashboard.start_date, end_date=attendance_dashboard.end_date, amenity='') }}#attendance-section">
+                            All
+                        </a>
+                        {% for amenity in attendance_dashboard.amenities %}
+                        <a
+                            class="amenity-filter-chip {% if attendance_dashboard.selected_amenity == amenity.amenity_name %}is-selected{% endif %}"
+                            href="{{ url_for('admin.admin', period=attendance_dashboard.period, start_date=attendance_dashboard.start_date, end_date=attendance_dashboard.end_date, amenity=amenity.amenity_name) }}#attendance-section">
+                            {% if "pool" in amenity.amenity_name|lower %}Pool
+                            {% elif "tenn" in amenity.amenity_name|lower %}TT
+                            {% else %}{{ amenity.amenity_name|title }}
+                            {% endif %}
+                        </a>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <div class="attendance-insights-grid">
+                    <article class="attendance-insight-card">
+                        <h3>
+                            Who uses
+                            {% if attendance_dashboard.selected_amenity %}
+                            {{ attendance_dashboard.selected_amenity|title }}
+                            {% else %}
+                            the amenities
+                            {% endif %}
+                            most?
+                        </h3>
+                        {% if attendance_dashboard.most_active_residents %}
+                        <div class="table-scroll">
+                            <table class="resident-table">
+                                <thead>
+                                    <tr><th>Resident</th><th>Flat</th><th>Check-ins</th></tr>
+                                </thead>
+                                <tbody>
+                                    {% for resident in attendance_dashboard.most_active_residents %}
+                                    <tr>
+                                        <td>{{ resident.name }}</td>
+                                        <td>{{ resident.flat }}</td>
+                                        <td>{{ resident.checkins }}</td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        {% else %}
+                        <p class="attendance-empty-state">No check-ins in this date range.</p>
+                        {% endif %}
+                    </article>
+                    <article class="attendance-insight-card">
+                        <h3>Which amenities are underutilized?</h3>
+                        <p class="analytics-caption">Ranked by check-ins in the selected date range.</p>
+                        {% if attendance_dashboard.underutilized_amenities %}
+                        <ul class="underutilized-list">
+                            {% for amenity in attendance_dashboard.underutilized_amenities %}
+                            <li>
+                                <span>{{ amenity.amenity_name|title }}</span>
+                                <strong>{{ amenity.checkins }} check-ins</strong>
+                            </li>
+                            {% endfor %}
+                        </ul>
+                        {% else %}
+                        <p class="attendance-empty-state">No amenities are configured.</p>
+                        {% endif %}
+                    </article>
+                </div>
+
+                <section class="attendance-results">
+                    <h3>Open check-ins</h3>
+                    {% if attendance_dashboard.currently_inside %}
+                    <div class="table-scroll">
+                        <table class="resident-table">
+                            <thead>
+                                    <tr>
+                                        <th>Resident</th><th>Flat</th><th>Amenity</th>
+                                        <th>Checked in</th><th>Duration</th><th>Action</th>
+                                    </tr>
+                            </thead>
+                            <tbody>
+                                {% for resident in attendance_dashboard.currently_inside %}
+                                <tr>
+                                    <td>{{ resident.name }}</td>
+                                    <td>{{ resident.flat }}</td>
+                                    <td>{{ resident.purpose }}</td>
+                                    <td>{{ resident.date }} {{ resident.in_time }}</td>
+                                        {% set minutes_open = resident.minutes_open|default(0)|int %}
+                                        <td>{{ minutes_open // 60 }}h {{ minutes_open % 60 }}m</td>
+                                        <td>
+                                            {% if resident.id is defined %}
+                                            <form method="POST"
+                                                action="{{ url_for('admin.admin_checkout_attendance', attendance_id=resident.id) }}"
+                                                onsubmit="return confirm('Mark this check-in as checked out now?')">
+                                                <button type="submit">Mark checked out</button>
+                                            </form>
+                                            {% endif %}
+                                        </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <p class="attendance-empty-state">No one is currently checked in.</p>
+                    {% endif %}
+                </section>
+
+                <section class="attendance-results">
+                    <h3>Filtered check-in activity</h3>
+                    {% if attendance_dashboard.recent_activity %}
+                    <div class="table-scroll">
+                        <table class="resident-table">
+                            <thead>
+                                <tr>
+                                    <th>Resident</th><th>Flat</th><th>Amenity</th>
+                                    <th>Date</th><th>In</th><th>Out</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for activity in attendance_dashboard.recent_activity %}
+                                <tr>
+                                    <td>{{ activity.name }}</td>
+                                    <td>{{ activity.flat }}</td>
+                                    <td>{{ activity.purpose }}</td>
+                                    <td>{{ activity.date }}</td>
+                                    <td>{{ activity.in_time }}</td>
+                                    <td>{{ activity.out_time or "-" }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <p class="attendance-empty-state">No activity matches these filters.</p>
+                    {% endif %}
+                </section>
+            </section>

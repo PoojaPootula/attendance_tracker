@@ -23,8 +23,8 @@ class ProfileUpdateTests(unittest.TestCase):
             {"member_name": "New Member", "relationship": "Sibling", "active": True}
         ]
 
-        with patch("app.get_db_connection", return_value=connection), patch(
-            "app.get_family_members", return_value=updated_family
+        with patch("attendance_app.database.get_db_connection", return_value=connection), patch(
+            "attendance_app.services.get_family_members", return_value=updated_family
         ) as get_family_members:
             response = self.client.post(
                 "/profile/update",
@@ -52,7 +52,7 @@ class ProfileUpdateTests(unittest.TestCase):
     def test_invalid_mobile_does_not_open_database_connection(self):
         self.sign_in()
 
-        with patch("app.get_db_connection") as get_db_connection:
+        with patch("attendance_app.database.get_db_connection") as get_db_connection:
             response = self.client.post(
                 "/profile/update",
                 data={"mobile": "not-a-phone-number"},

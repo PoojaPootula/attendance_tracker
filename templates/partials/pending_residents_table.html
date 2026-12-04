@@ -23,11 +23,11 @@
                 <td>
                     <div class="resident-actions">
                         <form method="POST"
-                            action="{{ url_for('approve_resident_route', resident_id=resident.resident_id) }}">
+                            action="{{ url_for('admin.approve_resident_route', resident_id=resident.resident_id) }}">
                             <button class="approve-button" type="submit">Approve</button>
                         </form>
                         <form method="POST"
-                            action="{{ url_for('reject_resident_route', resident_id=resident.resident_id) }}"
+                            action="{{ url_for('admin.reject_resident_route', resident_id=resident.resident_id) }}"
                             onsubmit="return confirm('Reject this resident registration?')">
                             <button class="reject-button" type="submit">Reject</button>
                         </form>

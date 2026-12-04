@@ -1,0 +1,45 @@
+            {% if session.get("is_super_admin") %}
+            <section id="societies-section" class="admin-section" style="display:none">
+                <h2>Societies &amp; Flats</h2>
+                <p class="analytics-description">
+                    Add active societies and their flats. Only configured flats appear during registration.
+                </p>
+                <form method="POST" action="{{ url_for('admin.add_society') }}"
+                    class="society-management-form">
+                    <h3>Add a society</h3>
+                    <input type="text" name="society_name" maxlength="100"
+                        placeholder="Society name" required>
+                    <input type="text" name="city" maxlength="100"
+                        placeholder="City (optional)">
+                    <button type="submit">Add society</button>
+                </form>
+
+                <div class="society-management-list">
+                    {% for society in society_management %}
+                    <article class="society-management-item">
+                        <div>
+                            <h3>{{ society.society_name }}</h3>
+                            {% if society.city %}<p>{{ society.city }}</p>{% endif %}
+                        </div>
+                        <form method="POST"
+                            action="{{ url_for('admin.add_society_flat', society_id=society.society_id) }}"
+                            class="society-flat-form">
+                            <label for="flat-{{ society.society_id }}">Add a flat</label>
+                            <input id="flat-{{ society.society_id }}" type="text"
+                                name="flat_number" maxlength="20" placeholder="e.g. A-602" required>
+                            <button type="submit">Add flat</button>
+                        </form>
+                        {% if society.flats %}
+                        <p class="society-flat-list">
+                            Flats: {{ society.flats|join(", ") }}
+                        </p>
+                        {% else %}
+                        <p class="society-flat-list">No flats added yet.</p>
+                        {% endif %}
+                    </article>
+                    {% else %}
+                    <p>No active societies yet.</p>
+                    {% endfor %}
+                </div>
+            </section>
+            {% endif %}

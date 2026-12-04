@@ -1,0 +1,106 @@
+<!-- PROFILE SIDEBAR -->
+
+        <div id="profileSidebar" class="profile-sidebar">
+
+            <button type="button" class="close-profile" onclick="closeProfile()"
+                aria-label="Close profile">
+
+                ×
+
+            </button>
+
+            <div class="profile-content">
+
+                <div id="profile-view">
+                    <div class="profile-heading">
+                        <h2>👤{{ logged_in_user }}</h2>
+                        {% if logged_in_user %}
+                        <button type="button" class="edit-profile"
+                            onclick="toggleProfileEdit(true)"
+                            aria-label="Edit profile" title="Edit profile">✎</button>
+                        {% endif %}
+                    </div>
+
+                    <p> 🏠{{ logged_in_flat }}</p>
+
+                    <p> 📝{{ resident_type or '' }}</p>
+
+                    <p id="profile-mobile-display"> 📱{{ resident_mobile or '' }}</p>
+
+                    <hr>
+
+                    <h3>Family</h3>
+
+                    <ul id="profile-family-view" class="profile-family-list">
+                        {% for member in family_members %}
+                        <li>{{ member.member_name }}{% if member.relationship %}: {{ member.relationship }}{% endif %}</li>
+                        {% else %}
+                        <li class="profile-family-empty">No family members added.</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+
+                {% if logged_in_user %}
+                <form id="profile-edit-form" class="profile-edit-form"
+                    method="post" action="{{ url_for('resident.update_profile') }}" hidden>
+                    <h2>Edit profile</h2>
+                    <label for="profile-mobile">Mobile number</label>
+                    <input id="profile-mobile" type="tel" name="mobile"
+                        inputmode="numeric" pattern="[0-9]{7,15}" maxlength="15"
+                        value="{{ resident_mobile or '' }}" required>
+
+                    <h3>Family members</h3>
+                    <div id="profile-family-edit-list">
+                        {% for member in family_members %}
+                        <div class="profile-family-edit-row">
+                            <span>{{ member.member_name }}{% if member.relationship %}: {{ member.relationship }}{% endif %}</span>
+                            <label>
+                                <input type="checkbox" name="remove_member"
+                                    value="{{ loop.index0 }}">
+                                Remove
+                            </label>
+                            <input type="hidden" name="family_member_name"
+                                value="{{ member.member_name }}">
+                            <input type="hidden" name="family_member_relationship"
+                                value="{{ member.relationship or '' }}">
+                        </div>
+                        {% else %}
+                        <p>No family members added.</p>
+                        {% endfor %}
+                    </div>
+
+                    <div id="new-family-members">
+                        <div class="new-family-row">
+                            <label>
+                                Name
+                                <input type="text" name="new_member_name" maxlength="100">
+                            </label>
+                            <label>
+                                Relationship
+                                <input type="text" name="new_relationship" maxlength="50">
+                            </label>
+                        </div>
+                    </div>
+                    <button type="button" id="add-family-row">Add another</button>
+                    <div class="profile-edit-actions">
+                        <button type="submit" id="save-profile">Save</button>
+                        <button type="button" onclick="cancelProfileEdit()">Cancel</button>
+                    </div>
+                </form>
+                <p id="profile-update-status" class="profile-update-status"
+                    role="status" aria-live="polite"></p>
+                {% endif %}
+
+                <a href="/logout">Logout</a>
+
+            </div>
+            
+
+        </div>
+
+
+        <!-- DARK BACKDROP -->
+
+        <div id="sidebarOverlay" class="sidebar-overlay" onclick="closeProfile()">
+
+        </div>
