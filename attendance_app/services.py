@@ -6,8 +6,7 @@ from .societies import (
     get_active_societies,
     get_active_flats,
     get_society_management_data,
-    send_society_request,
-    SUPER_ADMIN_EMAIL,
+    build_society_request_whatsapp_url,
 )
 
 from .auth import (
@@ -68,7 +67,7 @@ __all__ = [
     "get_active_societies",
     "get_active_flats",
     "get_society_management_data",
-    "send_society_request",
+    "build_society_request_whatsapp_url",
     "get_last_n_months",
     "is_password_hash",
     "verify_password",
@@ -104,5 +103,4 @@ __all__ = [
     "is_checked_in",
     "get_family_activity_insights",
     "get_active_members",
-    "SUPER_ADMIN_EMAIL",
 ]

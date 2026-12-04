@@ -1,14 +1,12 @@
-from email.message import EmailMessage
 import os
 import re
-import smtplib
 from dotenv import load_dotenv
+from urllib.parse import urlencode
 
 load_dotenv()
 
 from . import database
 
-SUPER_ADMIN_EMAIL = os.getenv("SUPER_ADMIN_EMAIL").strip()
 
 def get_active_societies():
     conn = database.get_db_connection()
@@ -67,42 +65,26 @@ def get_society_management_data():
         society["flats"] = flats_by_society.get(society["society_id"], [])
     return societies
 
-def send_society_request(society_name, city, requester_name, requester_email):
-    smtp_host = os.getenv("SMTP_HOST", "").strip()
-    smtp_username = os.getenv("SMTP_USERNAME", "").strip()
-    smtp_password = os.getenv("SMTP_PASSWORD", "")
-    sender = os.getenv("SMTP_FROM_EMAIL", smtp_username).strip()
-    smtp_port = int(os.getenv("SMTP_PORT", "587"))
-    use_tls = os.getenv("SMTP_USE_TLS", "true").strip().lower() in {
-        "1", "true", "yes", "on"
-    }
+def build_society_request_whatsapp_url(society_name, city, requester_name):
+    configured_number = os.getenv("SUPER_ADMIN_WHATSAPP", "").strip()
+    if not re.fullmatch(r"[+0-9()\-\s]+", configured_number):
+        raise RuntimeError(
+            "Configure SUPER_ADMIN_WHATSAPP using an international phone number."
+        )
 
-    if not SUPER_ADMIN_EMAIL or not re.fullmatch(
-        r"[^@\s]+@[^@\s]+\.[^@\s]+",
-        SUPER_ADMIN_EMAIL,
-    ):
-        raise RuntimeError("Configure a valid SUPER_ADMIN_EMAIL address.")
-    if not smtp_host or not sender:
-        raise RuntimeError("SMTP_HOST and SMTP_FROM_EMAIL must be configured.")
-    if bool(smtp_username) != bool(smtp_password):
-        raise RuntimeError("Configure both SMTP_USERNAME and SMTP_PASSWORD.")
+    phone_number = re.sub(r"\D", "", configured_number)
+    if not re.fullmatch(r"[1-9][0-9]{7,14}", phone_number):
+        raise RuntimeError(
+            "Configure SUPER_ADMIN_WHATSAPP with a country code and 8 to 15 digits."
+        )
 
-    message = EmailMessage()
-    message["Subject"] = "Society registration request"
-    message["From"] = sender
-    message["To"] = SUPER_ADMIN_EMAIL
-    message["Reply-To"] = requester_email
-    message.set_content(
-        "A resident has requested to add a society.\n\n"
+    message = (
+        "Avenly society request\n"
         f"Society: {society_name}\n"
         f"City: {city or 'Not provided'}\n"
-        f"Requester: {requester_name}\n"
-        f"Reply to: {requester_email}\n"
+        f"Requested by: {requester_name}"
     )
-
-    with smtplib.SMTP(smtp_host, smtp_port, timeout=10) as smtp:
-        if use_tls:
-            smtp.starttls()
-        if smtp_username:
-            smtp.login(smtp_username, smtp_password)
-        smtp.send_message(message)
+    return "https://wa.me/{}?{}".format(
+        phone_number,
+        urlencode({"text": message}),
+    )

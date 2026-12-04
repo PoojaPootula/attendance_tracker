@@ -1,7 +1,6 @@
 from datetime import datetime
 import os
 import re
-import smtplib
 import uuid
 
 from flask import (
@@ -173,7 +172,6 @@ def request_society():
     society_name = request.form.get("society_name", "").strip()
     city = request.form.get("city", "").strip()
     requester_name = request.form.get("requester_name", "").strip()
-    requester_email = request.form.get("requester_email", "").strip()
     errors = []
 
     if not society_name:
@@ -186,14 +184,10 @@ def request_society():
         errors.append("Enter your name.")
     elif len(requester_name) > 100:
         errors.append("Your name must be 100 characters or fewer.")
-    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", requester_email):
-        errors.append("Enter a valid contact email address.")
-
     request_values = {
         "society_name": society_name,
         "city": city,
         "requester_name": requester_name,
-        "requester_email": requester_email,
     }
     if errors:
         return render_template(
@@ -205,27 +199,21 @@ def request_society():
         ), 400
 
     try:
-        services.send_society_request(
+        whatsapp_url = services.build_society_request_whatsapp_url(
             society_name,
             city,
             requester_name,
-            requester_email,
         )
-    except (OSError, RuntimeError, ValueError, smtplib.SMTPException):
-        current_app.logger.exception("Could not send society registration request.")
+    except RuntimeError as error:
+        current_app.logger.error("Could not create society request link: %s", error)
         return render_template(
             "register.html",
             societies=services.get_active_societies(),
             flats=[],
             society_request_errors=[
-                "We couldn't send your request right now. Please try again later."
+                "WhatsApp requests are not configured. Please contact the administrator."
             ],
             society_request_values=request_values,
         ), 503
 
-    return render_template(
-        "register.html",
-        societies=services.get_active_societies(),
-        flats=[],
-        society_request_sent=True,
-    )
+    return redirect(whatsapp_url)

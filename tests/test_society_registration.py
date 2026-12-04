@@ -1,7 +1,8 @@
 import unittest
-from unittest.mock import MagicMock, Mock, patch
+from urllib.parse import parse_qs, urlsplit
+from unittest.mock import Mock, patch
 
-from app import SUPER_ADMIN_EMAIL, app, send_society_request
+from app import app
 
 
 class SocietyRegistrationTests(unittest.TestCase):
@@ -95,55 +96,38 @@ class SocietyRegistrationTests(unittest.TestCase):
         self.assertIn(b"Choose a flat from the list", response.data)
         get_db_connection.assert_not_called()
 
-    def test_society_request_is_sent_to_the_super_admin(self):
-        with patch("attendance_app.services.send_society_request") as send_request, patch(
+    def test_society_request_opens_prefilled_whatsapp_message(self):
+        with patch.dict("os.environ", {
+            "SUPER_ADMIN_WHATSAPP": "+91 98765-43210",
+        }), patch("attendance_app.services.get_active_societies", return_value=[]):
+            response = self.client.post("/request-society", data={
+                "society_name": "New Gardens",
+                "city": "Pune",
+                "requester_name": "Pooja Pootula",
+            })
+
+        self.assertEqual(response.status_code, 302)
+        destination = urlsplit(response.location)
+        self.assertEqual(destination.scheme, "https")
+        self.assertEqual(destination.netloc, "wa.me")
+        self.assertEqual(destination.path, "/919876543210")
+        message = parse_qs(destination.query)["text"][0]
+        self.assertIn("Society: New Gardens", message)
+        self.assertIn("City: Pune", message)
+        self.assertIn("Requested by: Pooja Pootula", message)
+
+    def test_society_request_reports_missing_whatsapp_configuration(self):
+        with patch.dict("os.environ", {"SUPER_ADMIN_WHATSAPP": ""}), patch(
             "attendance_app.services.get_active_societies", return_value=[]
         ):
             response = self.client.post("/request-society", data={
                 "society_name": "New Gardens",
                 "city": "Pune",
                 "requester_name": "Pooja Pootula",
-                "requester_email": "pooja@example.com",
             })
 
-        self.assertEqual(response.status_code, 200)
-        self.assertIn(b"emailed to the super admin", response.data)
-        send_request.assert_called_once_with(
-            "New Gardens",
-            "Pune",
-            "Pooja Pootula",
-            "pooja@example.com",
-        )
-
-    def test_society_request_email_uses_configured_smtp_and_recipient(self):
-        smtp = MagicMock()
-        smtp_context = MagicMock()
-        smtp_context.__enter__.return_value = smtp
-        with patch.dict("os.environ", {
-            "SMTP_HOST": "smtp.example.com",
-            "SMTP_PORT": "587",
-            "SMTP_USERNAME": "mailer@example.com",
-            "SMTP_PASSWORD": "test-password",
-            "SMTP_FROM_EMAIL": "mailer@example.com",
-            "SMTP_USE_TLS": "true",
-        }), patch("app.smtplib.SMTP", return_value=smtp_context) as smtp_factory:
-            send_society_request(
-                "New Gardens",
-                "Pune",
-                "Pooja Pootula",
-                "pooja@example.com",
-            )
-
-        smtp_factory.assert_called_once_with(
-            "smtp.example.com",
-            587,
-            timeout=10,
-        )
-        smtp.starttls.assert_called_once()
-        smtp.login.assert_called_once_with("mailer@example.com", "test-password")
-        message = smtp.send_message.call_args.args[0]
-        self.assertEqual(message["To"], SUPER_ADMIN_EMAIL)
-        self.assertEqual(message["Reply-To"], "pooja@example.com")
+        self.assertEqual(response.status_code, 503)
+        self.assertIn(b"WhatsApp requests are not configured", response.data)
 
     def test_flats_endpoint_returns_only_active_flats_for_the_society(self):
         cursor = Mock()

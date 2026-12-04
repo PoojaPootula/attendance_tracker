@@ -30,21 +30,18 @@ Current Status
    WHERE resident_id = 'YOUR_APPROVED_RESIDENT_ID';
    ```
 
-3. Configure the mail server in the app environment. Do not commit credentials:
+3. Configure the super-admin WhatsApp number in the app environment, using the
+   full international number (digits, including country code):
 
    ```text
-   SUPER_ADMIN_EMAIL=poojapootula@gmail.com
-   SMTP_HOST=smtp.example.com
-   SMTP_PORT=587
-   SMTP_USERNAME=your-mail-account
-   SMTP_PASSWORD=your-mail-password
-   SMTP_FROM_EMAIL=your-mail-account
-   SMTP_USE_TLS=true
+   SUPER_ADMIN_WHATSAPP=919876543210
    ```
 
 After signing in as super admin, add societies and their flats in **Societies & Flats**.
 Residents can then select a society and one of its configured flats during registration.
-If their society is missing, the registration page emails a request to the configured super-admin address.
+If their society is missing, the registration page opens WhatsApp with a
+pre-filled request to the configured super-admin number. The resident reviews
+the message and taps **Send**; no email account or SMTP credentials are needed.
 
 ## Existing database updates
 

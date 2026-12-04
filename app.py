@@ -1,5 +1,4 @@
 import os
-import smtplib
 
 from attendance_app import create_app
 from attendance_app.services import *  # noqa: F401,F403

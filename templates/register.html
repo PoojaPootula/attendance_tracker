@@ -106,11 +106,6 @@
 
             </form>
 
-            {% if society_request_sent %}
-            <p class="flash-message flash-success" role="status">
-                Your society request has been emailed to the super admin.
-            </p>
-            {% endif %}
             {% if society_request_errors %}
             <ul class="form-errors" role="alert">
                 {% for error in society_request_errors %}
@@ -122,7 +117,8 @@
             <details id="society-request" class="society-request"
                 {% if society_request_errors or selected_society_id == 'not-listed' %}open{% endif %}>
                 <summary>Can't find your society? Request it</summary>
-                <form method="POST" action="{{ url_for('registration.request_society') }}">
+                <form method="POST" action="{{ url_for('registration.request_society') }}"
+                    target="_blank">
                     {% set request_values = society_request_values or {} %}
                     <input type="text" name="society_name" placeholder="Society name"
                         maxlength="100" value="{{ request_values.get('society_name', '') }}" required>
@@ -130,9 +126,8 @@
                         maxlength="100" value="{{ request_values.get('city', '') }}">
                     <input type="text" name="requester_name" placeholder="Your name"
                         maxlength="100" value="{{ request_values.get('requester_name', '') }}" required>
-                    <input type="email" name="requester_email" placeholder="Your contact email"
-                        maxlength="254" value="{{ request_values.get('requester_email', '') }}" required>
-                    <button type="submit" class="auth-btn">Email request to super admin</button>
+                    <small>WhatsApp will open with your request filled in. Tap Send to notify the admin.</small>
+                    <button type="submit" class="auth-btn">Continue to WhatsApp</button>
                 </form>
             </details>
         </div>
