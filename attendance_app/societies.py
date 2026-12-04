@@ -2,6 +2,9 @@ from email.message import EmailMessage
 import os
 import re
 import smtplib
+from dotenv import load_dotenv
+
+load_dotenv()
 
 from . import database
 
