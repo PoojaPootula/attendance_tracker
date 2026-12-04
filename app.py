@@ -275,26 +275,36 @@ def maintenance_mode_enabled(value):
         }
     return bool(value)
 
-def get_current_occupancy():
+def get_current_occupancy(include_inactive=False):
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
+    active_filter = "" if include_inactive else "WHERE am.is_active = TRUE"
 
-    cursor.execute("""
+    cursor.execute(f"""
         SELECT
             am.amenity_id,
             am.amenity_name AS purpose,
             am.max_capacity,
             am.maintenance_mode,
+            am.is_active,
             COUNT(a.id) AS count
         FROM amenities am
         LEFT JOIN attendance a
-            ON LOWER(TRIM(a.purpose)) = LOWER(TRIM(am.amenity_name))
+            ON (
+                a.amenity_id = am.amenity_id
+                OR (
+                    a.amenity_id IS NULL
+                    AND LOWER(TRIM(a.purpose)) = LOWER(TRIM(am.amenity_name))
+                )
+            )
             AND a.out_time IS NULL
+        {active_filter}
         GROUP BY
             am.amenity_id,
             am.amenity_name,
             am.max_capacity,
-            am.maintenance_mode
+            am.maintenance_mode,
+            am.is_active
         ORDER BY am.amenity_name
     """)
 
@@ -303,23 +313,69 @@ def get_current_occupancy():
         amenity["maintenance_mode"] = maintenance_mode_enabled(
             amenity["maintenance_mode"]
         )
+        amenity["emoji"] = get_amenity_emoji(amenity["purpose"])
 
     cursor.close()
     conn.close()
 
     return occupancy
 
-def get_amenity_checkin_error(amenity_name):
-    if not isinstance(amenity_name, str) or not amenity_name.strip():
+def get_amenity_emoji(amenity_name):
+    name = str(amenity_name or "").strip().casefold()
+
+    if "table tennis" in name or "ping pong" in name:
+        return "🏓"
+    if "tennis" in name:
+        return "🎾"
+    if "badminton" in name:
+        return "🏸"
+    if "pool" in name or "swim" in name:
+        return "🏊"
+    if "gym" in name or "fitness" in name:
+        return "🏋️"
+    if "carrom" in name or "chess" in name:
+        return "♟"
+    if "basketball" in name:
+        return "🏀"
+    if "football" in name or "soccer" in name:
+        return "⚽"
+    if "cricket" in name:
+        return "🏏"
+    if "yoga" in name:
+        return "🧘"
+    if "garden" in name or "park" in name:
+        return "🌳"
+    return "🏢"
+
+def get_amenity_checkin_error(amenity_name=None, amenity_id=None):
+    if amenity_id is None and (
+        not isinstance(amenity_name, str) or not amenity_name.strip()
+    ):
         return "Select a valid amenity."
 
-    amenity = next(
-        (
-            item for item in get_current_occupancy()
-            if item["purpose"].strip().casefold() == amenity_name.strip().casefold()
-        ),
-        None,
-    )
+    try:
+        amenity_id = int(amenity_id) if amenity_id is not None else None
+    except (TypeError, ValueError):
+        return "Select a valid amenity."
+
+    if amenity_id is not None:
+        amenity = next(
+            (
+                item for item in get_current_occupancy()
+                if item["amenity_id"] == amenity_id
+            ),
+            None,
+        )
+    else:
+        if not isinstance(amenity_name, str):
+            return "Select a valid amenity."
+        amenity = next(
+            (
+                item for item in get_current_occupancy()
+                if item["purpose"].strip().casefold() == amenity_name.strip().casefold()
+            ),
+            None,
+        )
     if amenity is None:
         return "This amenity is not available."
     if amenity["maintenance_mode"]:
@@ -339,6 +395,61 @@ def update_amenity_settings(amenity_id, max_capacity, maintenance_mode):
         SET max_capacity = %s, maintenance_mode = %s
         WHERE amenity_id = %s
     """, (max_capacity, maintenance_mode, amenity_id))
+
+    conn.commit()
+    cursor.close()
+    conn.close()
+
+def add_amenity(amenity_name, max_capacity):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        SELECT amenity_id
+        FROM amenities
+        WHERE LOWER(TRIM(amenity_name)) = LOWER(%s)
+        LIMIT 1
+    """, (amenity_name,))
+    if cursor.fetchone():
+        cursor.close()
+        conn.close()
+        return False
+
+    cursor.execute("""
+        INSERT INTO amenities (amenity_name, max_capacity)
+        VALUES (%s, %s)
+    """, (amenity_name, max_capacity))
+    conn.commit()
+    cursor.close()
+    conn.close()
+    return True
+
+def get_active_amenity_id(amenity_name):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        SELECT amenity_id
+        FROM amenities
+        WHERE is_active = TRUE
+            AND LOWER(TRIM(amenity_name)) = LOWER(TRIM(%s))
+        LIMIT 1
+    """, (amenity_name,))
+    result = cursor.fetchone()
+
+    cursor.close()
+    conn.close()
+    return result[0] if result else None
+
+def set_amenity_active(amenity_id, is_active):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        UPDATE amenities
+        SET is_active = %s
+        WHERE amenity_id = %s
+    """, (is_active, amenity_id))
 
     conn.commit()
     cursor.close()
@@ -391,10 +502,13 @@ def get_amenities():
     cursor.execute("""
         SELECT amenity_id, amenity_name, max_capacity, maintenance_mode
         FROM amenities
+        WHERE is_active = TRUE
         ORDER BY amenity_name
     """)
 
     amenities = cursor.fetchall()
+    for amenity in amenities:
+        amenity["emoji"] = get_amenity_emoji(amenity["amenity_name"])
 
     cursor.close()
     conn.close()
@@ -452,10 +566,11 @@ def get_admin_analytics():
                 WHERE `date` = CURDATE()
             ) AS todays_checkins,
             (
-                SELECT purpose
-                FROM attendance
-                GROUP BY purpose
-                ORDER BY COUNT(*) DESC, purpose ASC
+                SELECT COALESCE(am.amenity_name, a.purpose)
+                FROM attendance a
+                LEFT JOIN amenities am ON am.amenity_id = a.amenity_id
+                GROUP BY COALESCE(am.amenity_name, a.purpose)
+                ORDER BY COUNT(*) DESC, COALESCE(am.amenity_name, a.purpose) ASC
                 LIMIT 1
             ) AS most_popular_amenity,
             (
@@ -490,35 +605,31 @@ def get_attendance_dashboard(period, start_date=None, end_date=None, amenity_fil
     cursor = conn.cursor(dictionary=True)
 
     cursor.execute("""
-        SELECT amenity_name
+        SELECT amenity_id, amenity_name
         FROM amenities
         ORDER BY amenity_name
     """)
     amenities = cursor.fetchall()
-    amenity_names = [row["amenity_name"] for row in amenities]
+    amenity_by_name = {
+        row["amenity_name"].casefold(): row
+        for row in amenities
+    }
 
     if amenity_filter is None:
-        selected_amenity = next(
-            (name for name in amenity_names if name.casefold() == "gym"),
-            None,
-        )
+        selected = amenity_by_name.get("gym")
         amenity_error = None
     elif not amenity_filter.strip():
-        selected_amenity = None
+        selected = None
         amenity_error = None
     else:
-        selected_amenity = next(
-            (
-                name for name in amenity_names
-                if name.casefold() == amenity_filter.strip().casefold()
-            ),
-            None,
-        )
+        selected = amenity_by_name.get(amenity_filter.strip().casefold())
         amenity_error = (
             "The selected amenity is not available."
-            if selected_amenity is None
+            if selected is None
             else None
         )
+    selected_amenity = selected["amenity_name"] if selected else None
+    selected_amenity_id = selected["amenity_id"] if selected else None
 
     cursor.execute("""
         SELECT
@@ -543,7 +654,13 @@ def get_attendance_dashboard(period, start_date=None, end_date=None, amenity_fil
         SELECT am.amenity_name, COUNT(a.id) AS checkins
         FROM amenities am
         LEFT JOIN attendance a
-            ON LOWER(TRIM(a.purpose)) = LOWER(TRIM(am.amenity_name))
+            ON (
+                a.amenity_id = am.amenity_id
+                OR (
+                    a.amenity_id IS NULL
+                    AND LOWER(TRIM(a.purpose)) = LOWER(TRIM(am.amenity_name))
+                )
+            )
             AND {date_condition}
         GROUP BY am.amenity_id, am.amenity_name
         ORDER BY checkins ASC, am.amenity_name ASC
@@ -554,13 +671,26 @@ def get_attendance_dashboard(period, start_date=None, end_date=None, amenity_fil
     activity_parameters = list(date_parameters)
     if selected_amenity:
         activity_amenity_condition = """
-            AND LOWER(TRIM(a.purpose)) = LOWER(TRIM(%s))
+            AND (
+                a.amenity_id = %s
+                OR (
+                    a.amenity_id IS NULL
+                    AND LOWER(TRIM(a.purpose)) = LOWER(TRIM(%s))
+                )
+            )
         """
-        activity_parameters.append(selected_amenity)
+        activity_parameters.extend([selected_amenity_id, selected_amenity])
 
     cursor.execute(f"""
-        SELECT a.name, a.flat, a.purpose, a.`date`, a.in_time, a.out_time
+        SELECT
+            a.name,
+            a.flat,
+            COALESCE(am.amenity_name, a.purpose) AS purpose,
+            a.`date`,
+            a.in_time,
+            a.out_time
         FROM attendance a
+        LEFT JOIN amenities am ON am.amenity_id = a.amenity_id
         WHERE {date_condition}
         {activity_amenity_condition}
         ORDER BY a.`date` DESC, a.in_time DESC
@@ -570,9 +700,18 @@ def get_attendance_dashboard(period, start_date=None, end_date=None, amenity_fil
 
     if selected_amenity:
         leaderboard_amenity_condition = """
-            AND LOWER(TRIM(a.purpose)) = LOWER(TRIM(%s))
+            AND (
+                a.amenity_id = %s
+                OR (
+                    a.amenity_id IS NULL
+                    AND LOWER(TRIM(a.purpose)) = LOWER(TRIM(%s))
+                )
+            )
         """
-        leaderboard_parameters = list(date_parameters) + [selected_amenity]
+        leaderboard_parameters = list(date_parameters) + [
+            selected_amenity_id,
+            selected_amenity,
+        ]
     else:
         leaderboard_amenity_condition = ""
         leaderboard_parameters = list(date_parameters)
@@ -589,10 +728,25 @@ def get_attendance_dashboard(period, start_date=None, end_date=None, amenity_fil
     most_active_residents = cursor.fetchall()
 
     cursor.execute("""
-        SELECT name, flat, purpose, `date`, in_time
-        FROM attendance
-        WHERE out_time IS NULL
-        ORDER BY `date` DESC, in_time DESC
+        SELECT
+            a.id,
+            a.name,
+            a.flat,
+            COALESCE(am.amenity_name, a.purpose) AS purpose,
+            a.`date`,
+            a.in_time,
+            GREATEST(
+                0,
+                TIMESTAMPDIFF(
+                    MINUTE,
+                    TIMESTAMP(a.`date`, a.in_time),
+                    CURRENT_TIMESTAMP
+                )
+            ) AS minutes_open
+        FROM attendance a
+        LEFT JOIN amenities am ON am.amenity_id = a.amenity_id
+        WHERE a.out_time IS NULL
+        ORDER BY a.`date` DESC, a.in_time DESC
     """)
     currently_inside = cursor.fetchall()
 
@@ -690,8 +844,9 @@ def write_to_sheet(row_data):
     cursor = conn.cursor()
 
     cursor.execute("""
-        INSERT INTO attendance (name, flat, member_id, purpose, date, in_time)
-        VALUES (%s, %s, %s, %s, %s, %s)
+        INSERT INTO attendance
+            (name, flat, member_id, purpose, `date`, in_time, amenity_id)
+        VALUES (%s, %s, %s, %s, %s, %s, %s)
         """, row_data)
     
     conn.commit()
@@ -699,19 +854,49 @@ def write_to_sheet(row_data):
     conn.close()
 
 
-def update_out_time(out_time, member_id, purpose, name):
+def update_out_time(out_time, member_id, purpose, name, amenity_id=None):
     conn = get_db_connection()
     cursor = conn.cursor()
 
-    cursor.execute("""
-        UPDATE attendance SET out_time = %s
-        WHERE member_id = %s AND purpose = %s AND name = %s AND out_time IS NULL
+    if amenity_id is None:
+        cursor.execute("""
+            UPDATE attendance SET out_time = %s
+            WHERE member_id = %s AND purpose = %s AND name = %s AND out_time IS NULL
         """, (out_time, member_id, purpose, name))
+    else:
+        cursor.execute("""
+            UPDATE attendance SET out_time = %s
+            WHERE member_id = %s AND name = %s
+                AND (
+                    amenity_id = %s
+                    OR (
+                        amenity_id IS NULL
+                        AND LOWER(TRIM(purpose)) = LOWER(TRIM(%s))
+                    )
+                )
+                AND out_time IS NULL
+        """, (out_time, member_id, name, amenity_id, purpose))
     print("Rows updated:", cursor.rowcount)
     
     conn.commit()  
     cursor.close()
     conn.close()
+
+def close_open_attendance_by_id(attendance_id, out_time):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        UPDATE attendance
+        SET out_time = %s
+        WHERE id = %s AND out_time IS NULL
+    """, (out_time, attendance_id))
+    closed = cursor.rowcount == 1
+
+    conn.commit()
+    cursor.close()
+    conn.close()
+    return closed
 
 def search_in_sheet(query, amenity, month):
     conn = get_db_connection()
@@ -729,15 +914,27 @@ def search_in_sheet(query, amenity, month):
 
     return results
 
-def is_checked_in(resident_id, amenity_name):
+def is_checked_in(resident_id, amenity_name, amenity_id=None):
     conn = get_db_connection()
     cursor = conn.cursor()
 
-    cursor.execute("""
-        SELECT * FROM attendance
-        WHERE member_id = %s AND purpose = %s AND out_time IS NULL
-        LIMIT 1
-    """, (resident_id, amenity_name))
+    if amenity_id is None:
+        cursor.execute("""
+            SELECT * FROM attendance
+            WHERE member_id = %s AND purpose = %s AND out_time IS NULL
+            LIMIT 1
+        """, (resident_id, amenity_name))
+    else:
+        cursor.execute("""
+            SELECT * FROM attendance
+            WHERE member_id = %s
+                AND (amenity_id = %s OR (
+                    amenity_id IS NULL
+                    AND LOWER(TRIM(purpose)) = LOWER(TRIM(%s))
+                ))
+                AND out_time IS NULL
+            LIMIT 1
+        """, (resident_id, amenity_id, amenity_name))
 
     result = cursor.fetchone()
 
@@ -752,58 +949,65 @@ def get_family_activity_insights(resident_id):
 
     cursor.execute("""
         SELECT
-            name,
-            purpose,
+            a.name,
+            COALESCE(am.amenity_name, a.purpose) AS purpose,
             COUNT(*) AS visits_30_days,
             SUM(
                 CASE
-                    WHEN `date` >= DATE_SUB(CURDATE(), INTERVAL 6 DAY) THEN 1
+                    WHEN a.`date` >= DATE_SUB(CURDATE(), INTERVAL 6 DAY) THEN 1
                     ELSE 0
                 END
             ) AS visits_this_week,
             SUM(
                 CASE
-                    WHEN `date` >= DATE_SUB(CURDATE(), INTERVAL 6 DAY) THEN
+                    WHEN a.`date` >= DATE_SUB(CURDATE(), INTERVAL 6 DAY) THEN
                         GREATEST(
                             0,
                             CASE
                                 WHEN out_time IS NULL THEN TIMESTAMPDIFF(
                                     MINUTE,
-                                    TIMESTAMP(`date`, in_time),
+                                    TIMESTAMP(a.`date`, a.in_time),
                                     CURRENT_TIMESTAMP
                                 )
                                 WHEN out_time < in_time THEN TIMESTAMPDIFF(
                                     MINUTE,
-                                    TIMESTAMP(`date`, in_time),
+                                    TIMESTAMP(a.`date`, a.in_time),
                                     TIMESTAMP(
-                                        DATE_ADD(`date`, INTERVAL 1 DAY),
-                                        out_time
+                                        DATE_ADD(a.`date`, INTERVAL 1 DAY),
+                                        a.out_time
                                     )
                                 )
                                 ELSE TIMESTAMPDIFF(
                                     MINUTE,
-                                    TIMESTAMP(`date`, in_time),
-                                    TIMESTAMP(`date`, out_time)
+                                    TIMESTAMP(a.`date`, a.in_time),
+                                    TIMESTAMP(a.`date`, a.out_time)
                                 )
                             END
                         )
                     ELSE 0
                 END
             ) AS minutes_this_week
-        FROM attendance
-        WHERE member_id = %s
-            AND `date` >= DATE_SUB(CURDATE(), INTERVAL 29 DAY)
-        GROUP BY name, purpose
+        FROM attendance a
+        LEFT JOIN amenities am ON am.amenity_id = a.amenity_id
+        WHERE a.member_id = %s
+            AND a.`date` >= DATE_SUB(CURDATE(), INTERVAL 29 DAY)
+        GROUP BY a.name, COALESCE(am.amenity_name, a.purpose)
     """,
     (resident_id,))
 
     usage_rows = cursor.fetchall()
 
     cursor.execute("""
-        SELECT name, purpose, date, in_time, out_time
-        FROM attendance
-        WHERE member_id = %s
-        ORDER BY `date` DESC, in_time DESC
+        SELECT
+            a.name,
+            COALESCE(am.amenity_name, a.purpose) AS purpose,
+            a.date,
+            a.in_time,
+            a.out_time
+        FROM attendance a
+        LEFT JOIN amenities am ON am.amenity_id = a.amenity_id
+        WHERE a.member_id = %s
+        ORDER BY a.`date` DESC, a.in_time DESC
         LIMIT 1
     """, (resident_id,))
     latest_visit = cursor.fetchone()
@@ -871,22 +1075,30 @@ def get_family_members(resident_id):
 
 def get_active_members(
     resident_id,
-    amenity_name
+    amenity_name,
+    amenity_id=None,
 ):
 
     conn = get_db_connection()
 
     cursor = conn.cursor(dictionary=True)
 
-    cursor.execute("""
-        SELECT DISTINCT name FROM attendance
-        WHERE member_id = %s AND purpose = %s
-        AND out_time IS NULL
-    """,
-    (
-        resident_id,
-        amenity_name
-    ))
+    if amenity_id is None:
+        cursor.execute("""
+            SELECT DISTINCT name FROM attendance
+            WHERE member_id = %s AND purpose = %s
+                AND out_time IS NULL
+        """, (resident_id, amenity_name))
+    else:
+        cursor.execute("""
+            SELECT DISTINCT name FROM attendance
+            WHERE member_id = %s
+                AND (amenity_id = %s OR (
+                    amenity_id IS NULL
+                    AND LOWER(TRIM(purpose)) = LOWER(TRIM(%s))
+                ))
+                AND out_time IS NULL
+        """, (resident_id, amenity_id, amenity_name))
 
     members = cursor.fetchall()
 
@@ -907,17 +1119,54 @@ def home():
     logged_in_user = session.get('name')
     logged_in_flat = session.get('flat')
     resident_id=session.get('resident_id')
+    resident_mobile = None
+    resident_type = None
     announcement = get_current_announcement()
 
+    if resident_id:
+        family_members = get_family_members(resident_id)
+
+    household_member_names = []
+    if logged_in_user:
+        household_member_names.append(logged_in_user)
+    household_member_names.extend(
+        member["member_name"]
+        for member in family_members
+        if member.get("member_name")
+    )
+
     for item in occupancy:
+        item["active_member_names"] = []
+        item["checked_in"] = False
         if resident_id:
-            item['checked_in'] = is_checked_in(resident_id, item['purpose'])
+            active_members = get_active_members(
+                resident_id,
+                item["purpose"],
+                item["amenity_id"],
+            )
+            item["active_member_names"] = [
+                member["name"] for member in active_members
+            ]
+            item["checked_in"] = bool(active_members)
+        item["available_member_names"] = [
+            member_name
+            for member_name in household_member_names
+            if member_name not in item["active_member_names"]
+        ]
 
     if resident_id:
         family_activity_insights = get_family_activity_insights(resident_id)
 
+    for item in occupancy:
+        for member_name in item["active_member_names"]:
+            if member_name not in household_member_names:
+                household_member_names.append(member_name)
+
     if resident_id:
-        family_members = get_family_members(resident_id)
+        resident = get_profile_details(resident_id)
+        if resident:
+            resident_mobile = resident.get('mobile')
+            resident_type = resident.get('resident_type')
 
     return render_template(
         'home.html',
@@ -928,20 +1177,123 @@ def home():
         occupancy=occupancy,
         logged_in_user=logged_in_user,
         logged_in_flat=logged_in_flat,
+        resident_type=resident_type,
         family_activity_insights=family_activity_insights,
         family_members=family_members,
-        announcement=announcement
+        household_member_names=household_member_names,
+        announcement=announcement,
+        resident_mobile=resident_mobile
     )
+
+@app.route('/profile/update', methods=['POST'])
+def update_profile():
+    resident_id = session.get('resident_id')
+    mobile = request.form.get('mobile', '').strip()
+
+    if not resident_id:
+        return jsonify({"error": "Resident not logged in."}), 401
+
+    if not re.fullmatch(r"[0-9]{7,15}", mobile):
+        return jsonify({"error": "Enter a mobile number with 7 to 15 digits."}), 400
+
+    family_member_names = request.form.getlist("family_member_name")
+    family_member_relationships = request.form.getlist(
+        "family_member_relationship"
+    )
+    if len(family_member_names) != len(family_member_relationships):
+        return jsonify({"error": "Invalid family member data."}), 400
+
+    try:
+        remove_indexes = {
+            int(value) for value in request.form.getlist("remove_member")
+        }
+    except ValueError:
+        return jsonify({"error": "Invalid family member selection."}), 400
+
+    if any(index < 0 or index >= len(family_member_names) for index in remove_indexes):
+        return jsonify({"error": "Invalid family member selection."}), 400
+
+    new_member_names = request.form.getlist("new_member_name")
+    new_relationships = request.form.getlist("new_relationship")
+    if len(new_member_names) != len(new_relationships):
+        return jsonify({"error": "Invalid new family member data."}), 400
+
+    members_to_add = []
+    for member_name, relationship in zip(new_member_names, new_relationships):
+        member_name = member_name.strip()
+        relationship = relationship.strip()
+        if not member_name and not relationship:
+            continue
+        if not member_name or not relationship:
+            return jsonify({
+                "error": "Enter both a name and relationship for each new family member."
+            }), 400
+        if len(member_name) > 100 or len(relationship) > 50:
+            return jsonify({
+                "error": "Family member names must be at most 100 characters and relationships at most 50."
+            }), 400
+        members_to_add.append((member_name, relationship))
+
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("""
+            UPDATE residents
+            SET mobile = %s
+            WHERE resident_id = %s
+        """, (mobile, resident_id))
+
+        for index in sorted(remove_indexes):
+            cursor.execute("""
+                UPDATE family_members
+                SET active = FALSE
+                WHERE resident_id = %s
+                    AND member_name = %s
+                    AND COALESCE(relationship, '') = %s
+                    AND active = TRUE
+                LIMIT 1
+            """, (
+                resident_id,
+                family_member_names[index],
+                family_member_relationships[index],
+            ))
+
+        for member_name, relationship in members_to_add:
+            cursor.execute("""
+                INSERT INTO family_members
+                    (resident_id, member_name, relationship, active)
+                VALUES (%s, %s, %s, TRUE)
+            """, (resident_id, member_name, relationship))
+
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        cursor.close()
+        conn.close()
+
+    return jsonify({
+        "message": "Profile updated.",
+        "mobile": mobile,
+        "family_members": get_family_members(resident_id),
+    })
+
 
 @app.route('/select-member', methods=['POST'])
 def select_member():
     resident_id = session.get("resident_id")
     amenity_name = request.form.get("amenity_name")
+    amenity_id = request.form.get("amenity_id")
     action = request.form.get("action")
     print("Action:", action)
 
     if action == "out":
-        family_members = get_active_members(resident_id, amenity_name)
+        family_members = get_active_members(
+            resident_id,
+            amenity_name,
+            amenity_id,
+        )
     else:
         family_members = get_family_members(resident_id)
 
@@ -952,6 +1304,7 @@ def select_member():
         "select_member.html",
         family_members=family_members,
         amenity_name=amenity_name,
+        amenity_id=amenity_id,
         action=action
     )
 
@@ -959,13 +1312,32 @@ def select_member():
 def family_checkin():
     selected_member = request.form.get("member")
     amenity_name = request.form.get("amenity_name")
+    amenity_id_value = request.form.get("amenity_id", "").strip()
     resident_id = session.get("resident_id")
     action = request.form.get("action")
 
+    try:
+        amenity_id = int(amenity_id_value) if amenity_id_value else None
+    except ValueError:
+        flash("Select a valid amenity.", "error")
+        return redirect("/")
+
+    if amenity_id is not None:
+        amenity = get_amenity_details(amenity_id)
+        if amenity is None:
+            flash("This amenity is not available.", "error")
+            return redirect("/")
+        amenity_name = amenity["amenity_name"]
+
     if action == "in":
-        checkin_error = get_amenity_checkin_error(amenity_name)
+        checkin_error = get_amenity_checkin_error(amenity_name, amenity_id)
         if checkin_error:
             flash(checkin_error, "error")
+            return redirect("/")
+        if amenity_id is None:
+            amenity_id = get_active_amenity_id(amenity_name)
+        if amenity_id is None:
+            flash("This amenity is not available.", "error")
             return redirect("/")
 
     resident = get_resident_details(resident_id)
@@ -982,10 +1354,37 @@ def family_checkin():
     now = datetime.now()
 
     if action == "in":
-        row = [name, flat, member_id, amenity_name, now.date(), now.time()]
+        active_members = get_active_members(
+            member_id,
+            amenity_name,
+            amenity_id,
+        )
+        if any(member["name"] == name for member in active_members):
+            flash("That family member is already checked in to this amenity.", "error")
+            return redirect("/")
+        row = [
+            name,
+            flat,
+            member_id,
+            amenity_name,
+            now.date(),
+            now.time(),
+            amenity_id,
+        ]
         write_to_sheet(row)
     elif action == "out":
-        update_out_time(now.time(), member_id, amenity_name, name)
+        active_members = get_active_members(
+            member_id,
+            amenity_name,
+            amenity_id,
+        )
+        if not any(member["name"] == name for member in active_members):
+            flash(
+                "That family member is not currently checked in to this amenity.",
+                "error",
+            )
+            return redirect("/")
+        update_out_time(now.time(), member_id, amenity_name, name, amenity_id)
 
     return redirect("/")
 
@@ -1024,6 +1423,8 @@ def register():
     mobile = request.form.get("mobile", "").strip()
     password = request.form.get("password")
     resident_type = request.form.get("resident_type", "").strip()
+    owner_name = request.form.get("owner_name", "").strip()
+    owner_mobile = request.form.get("owner_mobile", "").strip()
     errors = []
     society_id = None
     flats = []
@@ -1060,6 +1461,17 @@ def register():
 
     if resident_type not in {"Owner", "Tenant"}:
         errors.append("Choose Owner or Tenant as your resident type.")
+    elif resident_type == "Tenant":
+        if not owner_name:
+            errors.append("Enter the owner's name.")
+        elif len(owner_name) > 100:
+            errors.append("The owner's name must be 100 characters or fewer.")
+
+        if not re.fullmatch(r"[0-9]{7,15}", owner_mobile):
+            errors.append("Enter the owner's mobile number with 7 to 15 digits.")
+    else:
+        owner_name = None
+        owner_mobile = None
 
     if errors:
         return render_template(
@@ -1073,6 +1485,8 @@ def register():
             selected_society_id=selected_society_id,
             mobile=mobile,
             resident_type=resident_type,
+            owner_name=owner_name,
+            owner_mobile=owner_mobile,
         ), 400
 
     resident_id = str(uuid.uuid4())[:8].upper()
@@ -1091,11 +1505,13 @@ def register():
             password,
             resident_type,
             status,
-            society_id
+            society_id,
+            owner_name,
+            owner_mobile
         )
         VALUES
         (
-            %s, %s, %s, %s, %s, %s, %s, %s
+            %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
         )
     """,
     (
@@ -1106,7 +1522,9 @@ def register():
         password_hash,
         resident_type,
         "pending",
-        society_id
+        society_id,
+        owner_name,
+        owner_mobile
     ))
 
     conn.commit()
@@ -1223,7 +1641,7 @@ def admin():
     residents = get_pending_residents()
     analytics = get_admin_analytics()
     announcement = get_current_announcement()
-    amenity_settings = get_current_occupancy()
+    amenity_settings = get_current_occupancy(include_inactive=True)
     period = request.args.get("period", "last_30_days")
     start_date = request.args.get("start_date", "")
     end_date = request.args.get("end_date", "")
@@ -1387,6 +1805,77 @@ def save_amenity_settings(amenity_id):
     flash("Amenity settings saved.", "success")
     return redirect(url_for('admin') + '#amenities-section')
 
+@app.route('/admin/amenities', methods=['POST'])
+def create_amenity():
+    if not session.get("is_admin"):
+        return redirect('/')
+
+    amenity_name = request.form.get("amenity_name", "").strip()
+    capacity_value = request.form.get("max_capacity", "").strip()
+
+    if not amenity_name:
+        flash("Enter an amenity name.", "error")
+        return redirect(url_for('admin') + '#amenities-section')
+    if len(amenity_name) > 100:
+        flash("Amenity names must be 100 characters or fewer.", "error")
+        return redirect(url_for('admin') + '#amenities-section')
+
+    max_capacity = None
+    if capacity_value:
+        try:
+            max_capacity = int(capacity_value)
+        except ValueError:
+            flash("Capacity must be a positive whole number.", "error")
+            return redirect(url_for('admin') + '#amenities-section')
+        if max_capacity < 1 or max_capacity > 2147483647:
+            flash("Capacity must be between 1 and 2,147,483,647.", "error")
+            return redirect(url_for('admin') + '#amenities-section')
+
+    if not add_amenity(amenity_name, max_capacity):
+        flash("That amenity already exists. Enable it from the amenity list if it is disabled.", "error")
+        return redirect(url_for('admin') + '#amenities-section')
+
+    flash("Amenity added.", "success")
+    return redirect(url_for('admin') + '#amenities-section')
+
+@app.route('/admin/amenities/<int:amenity_id>/status', methods=['POST'])
+def change_amenity_status(amenity_id):
+    if not session.get("is_admin"):
+        return redirect('/')
+
+    amenity = get_amenity_details(amenity_id)
+    if amenity is None:
+        flash("That amenity could not be found.", "error")
+        return redirect(url_for('admin') + '#amenities-section')
+
+    active_value = request.form.get("is_active")
+    if active_value not in {"true", "false"}:
+        flash("Choose whether to enable or disable this amenity.", "error")
+        return redirect(url_for('admin') + '#amenities-section')
+
+    is_active = active_value == "true"
+    if not is_active and amenity.get("is_active", True):
+        occupancy = next(
+            (
+                item for item in get_current_occupancy(include_inactive=True)
+                if item["amenity_id"] == amenity_id
+            ),
+            None,
+        )
+        if occupancy and int(occupancy["count"] or 0) > 0:
+            flash(
+                "This amenity cannot be disabled while residents are checked in.",
+                "error",
+            )
+            return redirect(url_for('admin') + '#amenities-section')
+
+    set_amenity_active(amenity_id, is_active)
+    flash(
+        "Amenity enabled." if is_active else "Amenity disabled.",
+        "success",
+    )
+    return redirect(url_for('admin') + '#amenities-section')
+
 @app.route('/admin/announcements', methods=['POST'])
 def publish_announcement():
     if not session.get("is_admin"):
@@ -1413,7 +1902,7 @@ def publish_announcement():
             residents=get_pending_residents(),
             analytics=get_admin_analytics(),
             announcement=announcement,
-            amenity_settings=get_current_occupancy(),
+            amenity_settings=get_current_occupancy(include_inactive=True),
             attendance_dashboard=get_attendance_dashboard("last_30_days"),
             attendance_filter_error=None,
             announcement_title_value=title,
@@ -1489,11 +1978,16 @@ def get_details():
 
     if request.method == "POST":
         resident_id = request.form.get("resident_id")
-        amenity_id = request.form.get("amenity_id")
+        amenity_id_value = request.form.get("amenity_id", "").strip()
         action = request.form.get("action")
 
-        if not all([resident_id, amenity_id, action]):
+        if not all([resident_id, amenity_id_value, action]):
             return "Missing form data", 400
+
+        try:
+            amenity_id = int(amenity_id_value)
+        except ValueError:
+            return "Invalid amenity", 400
 
         resident = get_resident_details(resident_id)
         amenity = get_amenity_details(amenity_id)
@@ -1510,16 +2004,16 @@ def get_details():
         time = now.time()
 
         if action == "in":
-            checkin_error = get_amenity_checkin_error(purpose)
+            checkin_error = get_amenity_checkin_error(purpose, amenity_id)
             if checkin_error:
                 flash(checkin_error, "error")
                 return redirect("/")
-            row = [name, flat, member_id, purpose, date, time]
+            row = [name, flat, member_id, purpose, date, time, amenity_id]
             write_to_sheet(row)
             return redirect("/")
 
         elif action == "out":
-            update_out_time(time, member_id, purpose, name)
+            update_out_time(time, member_id, purpose, name, amenity_id)
             return redirect("/")
 
     query = request.args.get("query")
@@ -1539,11 +2033,32 @@ def get_details():
         amenities=amenities
     )
 
+@app.route('/admin/attendance/<int:attendance_id>/checkout', methods=['POST'])
+def admin_checkout_attendance(attendance_id):
+    if not session.get("is_admin"):
+        return redirect('/')
+
+    if close_open_attendance_by_id(attendance_id, datetime.now().time()):
+        flash("The check-in was marked as checked out.", "success")
+    else:
+        flash(
+            "That check-in is already closed or could not be found.",
+            "error",
+        )
+    return redirect(url_for('admin') + '#attendance-section')
+
 @app.route('/quick-checkin', methods=['POST'])
 def quick_checkin():
     resident_id = session.get("resident_id")
     purpose = request.form.get("amenity_name")
+    amenity_id_value = request.form.get("amenity_id", "").strip()
     action = request.form.get("action")
+
+    try:
+        amenity_id = int(amenity_id_value) if amenity_id_value else None
+    except ValueError:
+        flash("Select a valid amenity.", "error")
+        return redirect("/")
 
     #if not resident_id:
     #   return redirect('/login')
@@ -1556,19 +2071,31 @@ def quick_checkin():
     member_id = resident["resident_id"]
     purpose = purpose
 
+    if amenity_id is not None:
+        amenity = get_amenity_details(amenity_id)
+        if amenity is None:
+            flash("This amenity is not available.", "error")
+            return redirect("/")
+        purpose = amenity["amenity_name"]
+
     if action == "in":
-        checkin_error = get_amenity_checkin_error(purpose)
+        checkin_error = get_amenity_checkin_error(purpose, amenity_id)
         if checkin_error:
             flash(checkin_error, "error")
             return redirect("/")
+        if amenity_id is None:
+            amenity_id = get_active_amenity_id(purpose)
+        if amenity_id is None:
+            flash("This amenity is not available.", "error")
+            return redirect("/")
         now = datetime.now()
         row = [name, flat, member_id, purpose,
-                now.date(), now.time()
+                now.date(), now.time(), amenity_id
             ]
         write_to_sheet(row)
     elif action == "out":
         now = datetime.now()
-        update_out_time(now.time(), member_id, purpose, name)
+        update_out_time(now.time(), member_id, purpose, name, amenity_id)
 
     return redirect('/')
 

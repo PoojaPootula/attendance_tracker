@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import ANY, Mock, patch
 
 from app import app, get_attendance_dashboard, reject_resident
 
@@ -13,9 +13,18 @@ class AdminResidentsRouteTests(unittest.TestCase):
     def test_attendance_dashboard_queries_filtered_activity_and_open_checkins(self):
         cursor = Mock()
         cursor.fetchall.side_effect = [
-            [{"amenity_name": "Gym"}, {"amenity_name": "Swimming Pool"}],
+            [
+                {"amenity_id": 1, "amenity_name": "Gym"},
+                {"amenity_id": 2, "amenity_name": "Swimming Pool"},
+            ],
             [{"amenity_name": "Gym", "checkins": 2}],
-            [{"name": "Pooja", "flat": "A1", "purpose": "Gym"}],
+            [{
+                "id": 13,
+                "name": "Pooja",
+                "flat": "A1",
+                "purpose": "Gym",
+                "minutes_open": 90,
+            }],
             [{"name": "Pooja", "flat": "A1", "checkins": 2}],
             [{"name": "Pooja", "flat": "A1", "purpose": "Gym"}],
         ]
@@ -42,9 +51,11 @@ class AdminResidentsRouteTests(unittest.TestCase):
         self.assertEqual(underutilized_call.args[1], ("2026-12-01", "2026-12-03"))
         self.assertEqual(
             activity_call.args[1],
-            ("2026-12-01", "2026-12-03", "Gym"),
+            ("2026-12-01", "2026-12-03", 1, "Gym"),
         )
+        self.assertIn("a.amenity_id = am.amenity_id", underutilized_call.args[0])
         self.assertIn("out_time IS NULL", inside_call.args[0])
+        self.assertIn("minutes_open", inside_call.args[0])
         self.assertEqual(dashboard["summary"]["last_7_days_checkins"], 3)
         self.assertEqual(dashboard["selected_amenity"], "Gym")
 
@@ -97,11 +108,13 @@ class AdminResidentsRouteTests(unittest.TestCase):
             ],
             "currently_inside": [
                 {
+                    "id": 12,
                     "name": "Resident One",
                     "flat": "A1",
                     "purpose": "GYM",
                     "date": "2026-12-03",
                     "in_time": "09:00:00",
+                    "minutes_open": 60,
                 },
             ],
             "period": "last_30_days",
@@ -149,7 +162,8 @@ class AdminResidentsRouteTests(unittest.TestCase):
             self.assertIn(b"Gym", admin_page.data)
             self.assertIn(b">7<", admin_page.data)
             self.assertIn(b"Last 30 Days", admin_page.data)
-            self.assertIn(b"Who is currently inside?", admin_page.data)
+            self.assertIn(b"Open check-ins", admin_page.data)
+            self.assertIn(b"Mark checked out", admin_page.data)
             self.assertIn(b"Pool", admin_page.data)
             self.assertIn(b"TT", admin_page.data)
             self.assertIn(b"Resident One", admin_page.data)
@@ -210,6 +224,38 @@ class AdminResidentsRouteTests(unittest.TestCase):
         )
         self.assertIn(b'value="custom" selected', response.data)
         self.assertIn(b"2026-12-01", response.data)
+
+    def test_admin_can_manually_close_an_open_attendance_record(self):
+        with self.client.session_transaction() as session:
+            session["is_admin"] = True
+
+        with patch("app.close_open_attendance_by_id", return_value=True) as close:
+            response = self.client.post("/admin/attendance/42/checkout")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response.location.endswith("/admin#attendance-section"))
+        close.assert_called_once_with(42, ANY)
+
+    def test_admin_gets_error_when_open_checkin_was_already_closed(self):
+        with self.client.session_transaction() as session:
+            session["is_admin"] = True
+
+        with patch("app.close_open_attendance_by_id", return_value=False):
+            response = self.client.post("/admin/attendance/42/checkout")
+
+        self.assertEqual(response.status_code, 302)
+        with self.client.session_transaction() as session:
+            self.assertEqual(
+                session["_flashes"][0][1],
+                "That check-in is already closed or could not be found.",
+            )
+
+    def test_non_admin_cannot_manually_close_an_open_attendance_record(self):
+        with patch("app.close_open_attendance_by_id") as close:
+            response = self.client.post("/admin/attendance/42/checkout")
+
+        self.assertEqual(response.status_code, 302)
+        close.assert_not_called()
 
     def test_approval_returns_to_the_inline_admin_section(self):
         with self.client.session_transaction() as session:

@@ -67,10 +67,12 @@ class PasswordValidationTests(unittest.TestCase):
 
         stored_password = cursor.execute.call_args.args[1][4]
         selected_society_id = cursor.execute.call_args.args[1][7]
+        owner_contact = cursor.execute.call_args.args[1][8:10]
         self.assertEqual(response.status_code, 200)
         self.assertNotEqual(stored_password, password)
         self.assertTrue(check_password_hash(stored_password, password))
         self.assertEqual(selected_society_id, 2)
+        self.assertEqual(owner_contact, (None, None))
         self.assertLessEqual(len(stored_password), 255)
         connection.commit.assert_called_once()
 

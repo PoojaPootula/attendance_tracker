@@ -29,6 +29,7 @@ CREATE TABLE `amenities` (
   `amenity_name` varchar(100) NOT NULL,
   `max_capacity` int unsigned DEFAULT NULL,
   `maintenance_mode` boolean NOT NULL DEFAULT FALSE,
+  `is_active` boolean NOT NULL DEFAULT TRUE,
   `society_id` int DEFAULT NULL,
   PRIMARY KEY (`amenity_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -58,12 +59,16 @@ CREATE TABLE `attendance` (
   `flat` varchar(20) NOT NULL,
   `member_id` varchar(50) NOT NULL,
   `purpose` varchar(50) NOT NULL,
+  `amenity_id` int DEFAULT NULL,
   `date` date NOT NULL,
   `in_time` time NOT NULL,
   `out_time` time DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `society_id` int DEFAULT NULL,
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  KEY `idx_attendance_amenity_id` (`amenity_id`),
+  CONSTRAINT `fk_attendance_amenity`
+    FOREIGN KEY (`amenity_id`) REFERENCES `amenities` (`amenity_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=13 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -73,9 +78,17 @@ CREATE TABLE `attendance` (
 
 LOCK TABLES `attendance` WRITE;
 /*!40000 ALTER TABLE `attendance` DISABLE KEYS */;
-INSERT INTO `attendance` VALUES (1,'Harikrishna','E8/107','5432','Gym','2026-11-28','13:16:56',NULL,'2026-11-28 07:46:56',1),(2,'Harikrishna','E8/107','5432','Gym','2026-11-28','13:19:29',NULL,'2026-11-28 07:49:29',1),(3,'Harikrishna','E8/107','5432','Gym','2026-11-28','13:19:32',NULL,'2026-11-28 07:49:32',1),(4,'Harikrishna','E8/107','5432','Gym','2026-11-28','13:20:01',NULL,'2026-11-28 07:50:01',1),(5,'pooja','e8107','6758','Gym','2026-11-28','13:20:43',NULL,'2026-11-28 07:50:43',1),(6,'Sanyukth','A-602','M004','Carroms','2026-11-28','18:12:39',NULL,'2026-11-28 12:42:38',1),(7,'Sanyukth','A-602','M004','Carroms','2026-11-28','18:14:34',NULL,'2026-11-28 12:44:33',1),(8,'Sanyukth','A-602','M004','Carroms','2026-11-28','18:17:44',NULL,'2026-11-28 12:47:43',1),(9,'Sanyukth','A-602','M004','Carroms','2026-11-28','18:18:25',NULL,'2026-11-28 12:48:24',1),(10,'Avyukth','A-602','M003','Swimming Pool','2026-11-28','19:04:04',NULL,'2026-11-28 13:34:03',1),(11,'Harikrishna','A-602','M002','Table Tennies','2026-11-28','19:44:43',NULL,'2026-11-28 14:14:42',1),(12,'Harikrishna','A-602','M002','GYM','2026-11-29','11:13:51','11:15:12','2026-11-29 05:43:51',NULL);
+INSERT INTO `attendance`
+  (`id`,`name`,`flat`,`member_id`,`purpose`,`date`,`in_time`,`out_time`,`created_at`,`society_id`)
+VALUES (1,'Harikrishna','E8/107','5432','Gym','2026-11-28','13:16:56',NULL,'2026-11-28 07:46:56',1),(2,'Harikrishna','E8/107','5432','Gym','2026-11-28','13:19:29',NULL,'2026-11-28 07:49:29',1),(3,'Harikrishna','E8/107','5432','Gym','2026-11-28','13:19:32',NULL,'2026-11-28 07:49:32',1),(4,'Harikrishna','E8/107','5432','Gym','2026-11-28','13:20:01',NULL,'2026-11-28 07:50:01',1),(5,'pooja','e8107','6758','Gym','2026-11-28','13:20:43',NULL,'2026-11-28 07:50:43',1),(6,'Sanyukth','A-602','M004','Carroms','2026-11-28','18:12:39',NULL,'2026-11-28 12:42:38',1),(7,'Sanyukth','A-602','M004','Carroms','2026-11-28','18:14:34',NULL,'2026-11-28 12:44:33',1),(8,'Sanyukth','A-602','M004','Carroms','2026-11-28','18:17:44',NULL,'2026-11-28 12:47:43',1),(9,'Sanyukth','A-602','M004','Carroms','2026-11-28','18:18:25',NULL,'2026-11-28 12:48:24',1),(10,'Avyukth','A-602','M003','Swimming Pool','2026-11-28','19:04:04',NULL,'2026-11-28 13:34:03',1),(11,'Harikrishna','A-602','M002','Table Tennies','2026-11-28','19:44:43',NULL,'2026-11-28 14:14:42',1),(12,'Harikrishna','A-602','M002','GYM','2026-11-29','11:13:51','11:15:12','2026-11-29 05:43:51',NULL);
 /*!40000 ALTER TABLE `attendance` ENABLE KEYS */;
 UNLOCK TABLES;
+
+UPDATE attendance a
+JOIN amenities am
+    ON LOWER(TRIM(a.purpose)) = LOWER(TRIM(am.amenity_name))
+SET a.amenity_id = am.amenity_id
+WHERE a.amenity_id IS NULL;
 
 --
 -- Table structure for table `residents`
@@ -94,6 +107,8 @@ CREATE TABLE `residents` (
   `resident_type` varchar(20) DEFAULT NULL,
   `status` varchar(20) DEFAULT 'pending',
   `society_id` int DEFAULT NULL,
+  `owner_name` varchar(100) DEFAULT NULL,
+  `owner_mobile` varchar(15) DEFAULT NULL,
   `is_admin` boolean NOT NULL DEFAULT FALSE,
   `is_super_admin` boolean NOT NULL DEFAULT FALSE,
   PRIMARY KEY (`resident_id`)

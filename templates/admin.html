@@ -201,22 +201,33 @@
                     Manage capacity and maintenance mode. Check-ins are blocked while an amenity
                     is under maintenance or has no capacity configured.
                 </p>
+                <form class="amenity-create-form" method="POST"
+                    action="{{ url_for('create_amenity') }}">
+                    <div class="amenity-create-field">
+                        <label for="new-amenity-name">Add an amenity</label>
+                        <input id="new-amenity-name" type="text" name="amenity_name"
+                            maxlength="100" placeholder="e.g. Yoga Studio" required>
+                    </div>
+                    <div class="amenity-create-field amenity-create-capacity">
+                        <label for="new-amenity-capacity">Maximum capacity (optional)</label>
+                        <input id="new-amenity-capacity" type="number" name="max_capacity"
+                            min="1" max="2147483647" step="1" placeholder="Set capacity">
+                    </div>
+                    <button type="submit">Add Amenity</button>
+                </form>
                 <div class="amenity-management-grid">
                     {% for amenity in amenity_settings %}
+                    {% set amenity_active = amenity.is_active|default(true) %}
                     <article class="amenity-management-card">
                         <div class="amenity-management-heading">
                             <div>
                                 <h3>{{ amenity.purpose|title }}</h3>
-                                <span class="amenity-status-pill {% if amenity.maintenance_mode %}status-maintenance{% else %}status-active{% endif %}">
-                                    {% if amenity.maintenance_mode %}Under Maintenance{% else %}Active{% endif %}
+                                <span class="amenity-status-pill {% if not amenity_active %}status-inactive{% elif amenity.maintenance_mode %}status-maintenance{% else %}status-active{% endif %}">
+                                    {% if not amenity_active %}Disabled{% elif amenity.maintenance_mode %}Under Maintenance{% else %}Active{% endif %}
                                 </span>
                             </div>
                             <span class="amenity-icon">
-                                {% if 'pool' in amenity.purpose|lower %}🏊
-                                {% elif amenity.purpose|lower == 'gym' %}🏋
-                                {% elif 'tennis' in amenity.purpose|lower %}🏓
-                                {% else %}🏢
-                                {% endif %}
+                                {{ amenity.emoji or '🏢' }}
                             </span>
                         </div>
                         <div class="amenity-capacity-snapshot">
@@ -231,6 +242,22 @@
                                 {% endif %}
                             </p>
                         </div>
+                        <form class="amenity-status-form" method="POST"
+                            action="{{ url_for('change_amenity_status', amenity_id=amenity.amenity_id) }}">
+                            {% if amenity_active %}
+                            <button type="submit" name="is_active" value="false"
+                                {% if amenity.count > 0 %}disabled{% endif %}>
+                                Disable Amenity
+                            </button>
+                            {% if amenity.count > 0 %}
+                            <small>Residents are checked in; wait until they check out to disable.</small>
+                            {% endif %}
+                            {% else %}
+                            <button type="submit" name="is_active" value="true">
+                                Enable Amenity
+                            </button>
+                            {% endif %}
+                        </form>
                         <form
                             class="amenity-settings-form"
                             method="POST"
@@ -421,12 +448,15 @@
                 </div>
 
                 <section class="attendance-results">
-                    <h3>Who is currently inside?</h3>
+                    <h3>Open check-ins</h3>
                     {% if attendance_dashboard.currently_inside %}
                     <div class="table-scroll">
                         <table class="resident-table">
                             <thead>
-                                <tr><th>Resident</th><th>Flat</th><th>Amenity</th><th>Checked in</th></tr>
+                                    <tr>
+                                        <th>Resident</th><th>Flat</th><th>Amenity</th>
+                                        <th>Checked in</th><th>Duration</th><th>Action</th>
+                                    </tr>
                             </thead>
                             <tbody>
                                 {% for resident in attendance_dashboard.currently_inside %}
@@ -435,6 +465,17 @@
                                     <td>{{ resident.flat }}</td>
                                     <td>{{ resident.purpose }}</td>
                                     <td>{{ resident.date }} {{ resident.in_time }}</td>
+                                        {% set minutes_open = resident.minutes_open|default(0)|int %}
+                                        <td>{{ minutes_open // 60 }}h {{ minutes_open % 60 }}m</td>
+                                        <td>
+                                            {% if resident.id is defined %}
+                                            <form method="POST"
+                                                action="{{ url_for('admin_checkout_attendance', attendance_id=resident.id) }}"
+                                                onsubmit="return confirm('Mark this check-in as checked out now?')">
+                                                <button type="submit">Mark checked out</button>
+                                            </form>
+                                            {% endif %}
+                                        </td>
                                 </tr>
                                 {% endfor %}
                             </tbody>

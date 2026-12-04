@@ -80,10 +80,24 @@
                     Password strength will appear here.
                 </p>
 
-                <select name="resident_type" required>
+                <select id="resident-type" name="resident_type" required>
                     <option value="Owner" {% if resident_type == 'Owner' %}selected{% endif %}>Owner</option>
                     <option value="Tenant" {% if resident_type == 'Tenant' %}selected{% endif %}>Tenant</option>
                 </select>
+
+                <div id="tenant-owner-details" class="tenant-owner-details"
+                    {% if resident_type != 'Tenant' %}hidden{% endif %}>
+                    <h3>Owner details</h3>
+                    <label for="owner-name">Owner name</label>
+                    <input id="owner-name" type="text" name="owner_name"
+                        maxlength="100" autocomplete="name" value="{{ owner_name or '' }}"
+                        {% if resident_type == 'Tenant' %}required{% else %}disabled{% endif %}>
+                    <label for="owner-mobile">Owner mobile number</label>
+                    <input id="owner-mobile" type="tel" name="owner_mobile"
+                        inputmode="numeric" pattern="[0-9]{7,15}" maxlength="15"
+                        autocomplete="tel" value="{{ owner_mobile or '' }}"
+                        {% if resident_type == 'Tenant' %}required{% else %}disabled{% endif %}>
+                </div>
 
                 <button type="submit" class="auth-btn">  Make Yourself at Home! </button>
                 <p> Already have an account?
@@ -198,6 +212,23 @@
                 flatHelp.textContent = "Unable to load flats. Please try selecting the society again.";
             }
         });
+
+        const residentTypeSelect = document.getElementById("resident-type");
+        const tenantOwnerDetails = document.getElementById("tenant-owner-details");
+        const ownerNameInput = document.getElementById("owner-name");
+        const ownerMobileInput = document.getElementById("owner-mobile");
+
+        function updateTenantOwnerFields() {
+            const isTenant = residentTypeSelect.value === "Tenant";
+            tenantOwnerDetails.hidden = !isTenant;
+            ownerNameInput.disabled = !isTenant;
+            ownerMobileInput.disabled = !isTenant;
+            ownerNameInput.required = isTenant;
+            ownerMobileInput.required = isTenant;
+        }
+
+        residentTypeSelect.addEventListener("change", updateTenantOwnerFields);
+        updateTenantOwnerFields();
     </script>
 </body>
 

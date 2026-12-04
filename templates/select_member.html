@@ -2,6 +2,7 @@
 
 <form method="POST" action="/family-checkin">
     <input type="hidden" name="amenity_name" value="{{ amenity_name }}">
+    <input type="hidden" name="amenity_id" value="{{ amenity_id or '' }}">
 
     <label>
         <input type="radio" name="member" value="Me"> Me 

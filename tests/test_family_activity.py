@@ -2,7 +2,13 @@ import unittest
 from datetime import time
 from unittest.mock import Mock, patch
 
-from app import app, get_family_activity_insights, update_out_time
+from app import (
+    app,
+    close_open_attendance_by_id,
+    get_family_activity_insights,
+    update_out_time,
+    write_to_sheet,
+)
 
 
 class FamilyActivityTests(unittest.TestCase):
@@ -50,7 +56,10 @@ class FamilyActivityTests(unittest.TestCase):
             insights = get_family_activity_insights("RESIDENT1")
 
         summary_query = cursor.execute.call_args_list[0]
-        self.assertIn("GROUP BY name, purpose", summary_query.args[0])
+        self.assertIn(
+            "GROUP BY a.name, COALESCE(am.amenity_name, a.purpose)",
+            summary_query.args[0],
+        )
         self.assertIn("INTERVAL 29 DAY", summary_query.args[0])
         self.assertEqual(summary_query.args[1], ("RESIDENT1",))
         self.assertEqual(insights["visits_this_week"], 4)
@@ -85,6 +94,162 @@ class FamilyActivityTests(unittest.TestCase):
             query.args[1],
             (time(11, 30), "RESIDENT1", "Swimming Pool", "Family Member"),
         )
+        connection.commit.assert_called_once()
+
+    def test_checkout_targets_attendance_by_stable_amenity_id(self):
+        cursor = Mock()
+        cursor.rowcount = 1
+        connection = Mock()
+        connection.cursor.return_value = cursor
+
+        with patch("app.get_db_connection", return_value=connection):
+            update_out_time(
+                time(11, 30),
+                "RESIDENT1",
+                "Renamed Gym",
+                "Family Member",
+                amenity_id=7,
+            )
+
+        query = cursor.execute.call_args
+        self.assertIn("amenity_id = %s", query.args[0])
+        self.assertIn("amenity_id IS NULL", query.args[0])
+        self.assertEqual(
+            query.args[1],
+            (time(11, 30), "RESIDENT1", "Family Member", 7, "Renamed Gym"),
+        )
+
+    def test_attendance_insert_persists_amenity_id(self):
+        cursor = Mock()
+        connection = Mock()
+        connection.cursor.return_value = cursor
+        row = [
+            "Resident One",
+            "A1",
+            "RESIDENT1",
+            "Gym",
+            "2026-12-03",
+            time(9, 0),
+            7,
+        ]
+
+        with patch("app.get_db_connection", return_value=connection):
+            write_to_sheet(row)
+
+        self.assertIn("amenity_id", cursor.execute.call_args.args[0])
+        self.assertEqual(cursor.execute.call_args.args[1], row)
+        connection.commit.assert_called_once()
+
+    def test_family_checkin_uses_the_selected_amenity_id(self):
+        with self.client.session_transaction() as session:
+            session["resident_id"] = "RESIDENT1"
+
+        resident = {
+            "resident_id": "RESIDENT1",
+            "name": "Resident One",
+            "flat": "A1",
+        }
+        amenity = {"amenity_id": 7, "amenity_name": "Gym"}
+        with patch("app.get_amenity_details", return_value=amenity), patch(
+            "app.get_amenity_checkin_error", return_value=None
+        ), patch("app.get_resident_details", return_value=resident), patch(
+            "app.get_active_members", return_value=[]
+        ), patch(
+            "app.write_to_sheet"
+        ) as write:
+            response = self.client.post(
+                "/family-checkin",
+                data={
+                    "member": "Me",
+                    "amenity_name": "Old Gym Name",
+                    "amenity_id": "7",
+                    "action": "in",
+                },
+            )
+
+        self.assertEqual(response.status_code, 302)
+        row = write.call_args.args[0]
+        self.assertEqual(row[3], "Gym")
+        self.assertEqual(row[6], 7)
+
+    def test_checkout_rejects_a_member_not_checked_in_to_that_amenity(self):
+        with self.client.session_transaction() as session:
+            session["resident_id"] = "RESIDENT1"
+
+        resident = {
+            "resident_id": "RESIDENT1",
+            "name": "Resident One",
+            "flat": "A1",
+        }
+        with patch(
+            "app.get_amenity_details",
+            return_value={"amenity_id": 7, "amenity_name": "Carroms"},
+        ), patch("app.get_resident_details", return_value=resident), patch(
+            "app.get_active_members", return_value=[{"name": "Child"}]
+        ) as get_active_members, patch("app.update_out_time") as update_out_time:
+            response = self.client.post(
+                "/family-checkin",
+                data={
+                    "member": "Me",
+                    "amenity_name": "Carroms",
+                    "amenity_id": "7",
+                    "action": "out",
+                },
+            )
+
+        self.assertEqual(response.status_code, 302)
+        get_active_members.assert_called_once_with(
+            "RESIDENT1",
+            "Carroms",
+            7,
+        )
+        update_out_time.assert_not_called()
+
+    def test_home_passes_each_amenitys_active_family_members_to_the_modal(self):
+        with self.client.session_transaction() as session:
+            session["resident_id"] = "RESIDENT1"
+            session["name"] = "Resident One"
+
+        occupancy = [{
+            "amenity_id": 7,
+            "purpose": "Carroms",
+            "max_capacity": 12,
+            "maintenance_mode": False,
+            "count": 1,
+        }]
+        family_members = [
+            {"member_name": "Child One", "relationship": "Son"},
+            {"member_name": "Child Two", "relationship": "Son"},
+        ]
+        with patch("app.get_amenities", return_value=[]), patch(
+            "app.get_current_occupancy", return_value=occupancy
+        ), patch(
+            "app.get_active_members",
+            return_value=[{"name": "Child One"}],
+        ) as get_active_members, patch(
+            "app.get_current_announcement", return_value=None
+        ), patch("app.get_family_activity_insights", return_value={}), patch(
+            "app.get_family_members", return_value=family_members
+        ), patch("app.get_profile_details", return_value=None):
+            response = self.client.get("/")
+
+        self.assertEqual(response.status_code, 200)
+        get_active_members.assert_called_once_with("RESIDENT1", "Carroms", 7)
+        self.assertIn(b'data-members="[&#34;Resident One&#34;, &#34;Child Two&#34;]"', response.data)
+        self.assertIn(b'data-members="[&#34;Child One&#34;]"', response.data)
+
+    def test_admin_close_updates_only_the_selected_open_attendance_row(self):
+        cursor = Mock()
+        cursor.rowcount = 1
+        connection = Mock()
+        connection.cursor.return_value = cursor
+
+        with patch("app.get_db_connection", return_value=connection):
+            closed = close_open_attendance_by_id(42, time(11, 30))
+
+        self.assertTrue(closed)
+        self.assertIn("id = %s AND out_time IS NULL", cursor.execute.call_args.args[0])
+        self.assertEqual(cursor.execute.call_args.args[1], (time(11, 30), 42))
         connection.commit.assert_called_once()
 
     def test_home_displays_insights_instead_of_the_attendance_log(self):

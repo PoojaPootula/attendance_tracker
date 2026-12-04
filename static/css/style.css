@@ -532,6 +532,37 @@ button:disabled {
     border-radius: 12px;
     background: #f8f6f1;
 }
+.amenity-create-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 8px;
+    margin: 16px 0 20px;
+    padding: 16px;
+    border: 1px solid #e5e1d8;
+    border-radius: 10px;
+    background: #f8f6f1;
+}
+.amenity-create-field {
+    display: flex;
+    flex: 1 1 220px;
+    flex-direction: column;
+    gap: 4px;
+}
+.amenity-create-capacity {
+    flex-basis: 180px;
+}
+.amenity-create-form label {
+    color: #353c35;
+    font-weight: 600;
+}
+.amenity-create-form input {
+    box-sizing: border-box;
+    border: 1px solid #d6d0c5;
+    background: #ffffff;
+    box-sizing: border-box;
+    width: 100%;
+}
 .amenity-management-heading {
     display: flex;
     align-items: flex-start;
@@ -559,6 +590,21 @@ button:disabled {
 .status-maintenance {
     background: #fff0ed;
     color: #8f1d1d;
+}
+.status-inactive {
+    background: #eeeeea;
+    color: #595f59;
+}
+.amenity-status-form {
+    margin: 10px 0;
+}
+.amenity-status-form button {
+    margin: 0;
+}
+.amenity-status-form small {
+    display: block;
+    margin-top: 6px;
+    color: #6b716b;
 }
 .amenity-capacity-snapshot {
     margin: 18px 0;
@@ -673,6 +719,71 @@ button:disabled {
 
     right: 0;
 }
+.profile-content [hidden] {
+    display: none;
+}
+.profile-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+.profile-heading h2 {
+    margin: 0;
+    font-size: 20px;
+}
+.edit-profile {
+    border: 0;
+    background: transparent;
+    color: #567a5c;
+    cursor: pointer;
+    font-size: 24px;
+}
+.profile-family-list {
+    padding-left: 24px;
+}
+.profile-edit-form h2,
+.profile-edit-form h3 {
+    color: #426d4c;
+}
+.profile-edit-form label {
+    color: #426d4c;
+    display: block;
+    margin: 10px 0;
+}
+.profile-edit-form input[type="tel"],
+.profile-edit-form input[type="text"] {
+    box-sizing: border-box;
+    display: block;
+    margin-top: 4px;
+    padding: 8px;
+    width: 100%;
+}
+.profile-family-edit-row {
+    border-bottom: 1px solid #d8d2c9;
+    padding: 8px 0;
+}
+.profile-family-edit-row label {
+    margin: 4px 0;
+}
+.profile-family-edit-row input[type="checkbox"] {
+    display: inline;
+    width: auto;
+}
+.profile-edit-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 16px;
+}
+.profile-edit-actions button,
+#add-family-row {
+    cursor: pointer;
+    margin-top: 8px;
+    padding: 8px 12px;
+}
+.profile-update-status {
+    min-height: 1.2em;
+}
 .sidebar-overlay {
 
     display: none;
@@ -688,6 +799,9 @@ button:disabled {
     background: rgba(0,0,0,0.3);
 
     z-index: 999;
+}
+.sidebar-overlay.active {
+    display: block;
 }
 .close-profile {
 
@@ -792,7 +906,7 @@ button:disabled {
 }
 .hero h1 {
     font-family: 'Cormorant Garamond', serif;
-    font-size: 56px;
+    font-size: 45px;
     font-weight: 600;
     margin-bottom: 5px;
     letter-spacing: 2px;
@@ -870,6 +984,15 @@ table {
     text-align: center;
     color: #353c35;
     margin-bottom: 10px;
+}
+.tenant-owner-details h3 {
+    color: #426d4c;
+}
+.tenant-owner-details label {
+    display: block;
+    color: #353c35;
+    margin: 8px 0 4px;
+    text-align: left;
 }
 .auth-card p {
     text-align: center;

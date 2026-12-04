@@ -24,6 +24,57 @@ class SocietyRegistrationTests(unittest.TestCase):
         self.assertIn(b"Ivy Apartments", response.data)
         self.assertIn(b'name="flat"', response.data)
         self.assertNotIn(b'type="text" name="flat"', response.data)
+        self.assertIn(b'id="tenant-owner-details"', response.data)
+        self.assertIn(b'name="owner_name"', response.data)
+        self.assertIn(b'name="owner_mobile"', response.data)
+
+    def test_tenant_registration_requires_owner_contact_details(self):
+        with patch("app.get_active_societies", return_value=[
+            {"society_id": 1, "society_name": "Ivy Apartments"},
+        ]), patch("app.get_active_flats", return_value=["A-602"]), patch(
+            "app.get_db_connection"
+        ) as get_db_connection:
+            response = self.client.post("/register", data={
+                "name": "Tenant Resident",
+                "society_id": "1",
+                "flat": "A-602",
+                "mobile": "9876543210",
+                "password": "P@ssword1234",
+                "resident_type": "Tenant",
+                "owner_name": "",
+                "owner_mobile": "",
+            })
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn(b"Enter the owner&#39;s name", response.data)
+        self.assertIn(b"Enter the owner&#39;s mobile number", response.data)
+        get_db_connection.assert_not_called()
+
+    def test_tenant_registration_saves_owner_contact_details(self):
+        cursor = Mock()
+        connection = Mock()
+        connection.cursor.return_value = cursor
+
+        with patch("app.get_active_societies", return_value=[
+            {"society_id": 1, "society_name": "Ivy Apartments"},
+        ]), patch("app.get_active_flats", return_value=["A-602"]), patch(
+            "app.get_db_connection", return_value=connection
+        ):
+            response = self.client.post("/register", data={
+                "name": "Tenant Resident",
+                "society_id": "1",
+                "flat": "A-602",
+                "mobile": "9876543210",
+                "password": "P@ssword1234",
+                "resident_type": "Tenant",
+                "owner_name": "Owner Resident",
+                "owner_mobile": "1234567890",
+            })
+
+        insert_values = cursor.execute.call_args.args[1]
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(insert_values[8:], ("Owner Resident", "1234567890"))
+        connection.commit.assert_called_once()
 
     def test_registration_rejects_flat_not_listed_for_the_selected_society(self):
         with patch("app.get_active_societies", return_value=[

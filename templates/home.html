@@ -56,7 +56,8 @@
 
         <div id="profileSidebar" class="profile-sidebar">
 
-            <button class="close-profile" onclick="closeProfile()">
+            <button type="button" class="close-profile" onclick="closeProfile()"
+                aria-label="Close profile">
 
                 ×
 
@@ -64,22 +65,87 @@
 
             <div class="profile-content">
 
-                <h2>👤{{ logged_in_user }}</h2>
+                <div id="profile-view">
+                    <div class="profile-heading">
+                        <h2>👤{{ logged_in_user }}</h2>
+                        {% if logged_in_user %}
+                        <button type="button" class="edit-profile"
+                            onclick="toggleProfileEdit(true)"
+                            aria-label="Edit profile" title="Edit profile">✎</button>
+                        {% endif %}
+                    </div>
 
-                <p> 🏠{{ logged_in_flat }}</p>
+                    <p> 🏠{{ logged_in_flat }}</p>
 
-                <p> 📝{{ resident_type }}</p>
+                    <p> 📝{{ resident_type or '' }}</p>
 
-                <hr>
+                    <p id="profile-mobile-display"> 📱{{ resident_mobile or '' }}</p>
 
-                <h3>Family</h3>
+                    <hr>
 
-                {% for member in family_members %}
+                    <h3>Family</h3>
 
-                <p> 👨‍👩‍👧‍👦{{ member.member_name }}: {{ member.relationship }}</p> 
+                    <ul id="profile-family-view" class="profile-family-list">
+                        {% for member in family_members %}
+                        <li>{{ member.member_name }}{% if member.relationship %}: {{ member.relationship }}{% endif %}</li>
+                        {% else %}
+                        <li class="profile-family-empty">No family members added.</li>
+                        {% endfor %}
+                    </ul>
+                </div>
 
-                {% endfor %}
-            <a href="/logout">Logout</a>
+                {% if logged_in_user %}
+                <form id="profile-edit-form" class="profile-edit-form"
+                    method="post" action="{{ url_for('update_profile') }}" hidden>
+                    <h2>Edit profile</h2>
+                    <label for="profile-mobile">Mobile number</label>
+                    <input id="profile-mobile" type="tel" name="mobile"
+                        inputmode="numeric" pattern="[0-9]{7,15}" maxlength="15"
+                        value="{{ resident_mobile or '' }}" required>
+
+                    <h3>Family members</h3>
+                    <div id="profile-family-edit-list">
+                        {% for member in family_members %}
+                        <div class="profile-family-edit-row">
+                            <span>{{ member.member_name }}{% if member.relationship %}: {{ member.relationship }}{% endif %}</span>
+                            <label>
+                                <input type="checkbox" name="remove_member"
+                                    value="{{ loop.index0 }}">
+                                Remove
+                            </label>
+                            <input type="hidden" name="family_member_name"
+                                value="{{ member.member_name }}">
+                            <input type="hidden" name="family_member_relationship"
+                                value="{{ member.relationship or '' }}">
+                        </div>
+                        {% else %}
+                        <p>No family members added.</p>
+                        {% endfor %}
+                    </div>
+
+                    <div id="new-family-members">
+                        <div class="new-family-row">
+                            <label>
+                                Name
+                                <input type="text" name="new_member_name" maxlength="100">
+                            </label>
+                            <label>
+                                Relationship
+                                <input type="text" name="new_relationship" maxlength="50">
+                            </label>
+                        </div>
+                    </div>
+                    <button type="button" id="add-family-row">Add another</button>
+                    <div class="profile-edit-actions">
+                        <button type="submit" id="save-profile">Save</button>
+                        <button type="button" onclick="cancelProfileEdit()">Cancel</button>
+                    </div>
+                </form>
+                <p id="profile-update-status" class="profile-update-status"
+                    role="status" aria-live="polite"></p>
+                {% endif %}
+
+                <a href="/logout">Logout</a>
 
             </div>
             
@@ -106,11 +172,7 @@
                 <div class="occupancy-card">
                     {% set amenity_name = item.purpose|lower %}
                     <h1>
-                        {% if amenity_name == 'gym' %}🏋
-                        {% elif 'pool' in amenity_name %}🏊
-                        {% elif 'tennis' in amenity_name %}🏓
-                        {% elif amenity_name == 'carroms' %}♟
-                        {% endif %}
+                        {{ item.emoji or '🏢' }}
                     </h1>
                     <h2>{{ item.purpose }}</h2>
                     <span class="amenity-status-pill {% if item.maintenance_mode %}status-maintenance{% else %}status-active{% endif %}">
@@ -125,9 +187,12 @@
                         {% endif %}
                     </p>
                     <p>
-                        {% if amenity_name == 'gym' %}Working Out
+                        {% if amenity_name == 'gym' or amenity_name == 'yoga' %}Getting Active
+                        {% elif 'tennis' in amenity_name or 'basketball' in amenity_name or 'football' in amenity_name or 'soccer' in amenity_name or 'cricket' in amenity_name %}Currently playing
+                        {% elif 'carrom' in amenity_name or 'chess' in amenity_name %}Currently playing
                         {% elif 'pool' in amenity_name %}Currently swimming
-                        {% elif 'tennis' in amenity_name or amenity_name == 'carroms' %}Currently playing
+                        {% elif 'garden' in amenity_name or 'park' in amenity_name %}Currently enjoying the outdoors
+                        {% else %}Currently using
                         {% endif %}
                     </p>
                     {% if item.maintenance_mode %}
@@ -143,17 +208,30 @@
                         This amenity is currently full. Please wait for someone to check out.</p>
                     {% endif %}
                     {% if logged_in_user %}
-                    <!-- Pass this card's amenity and check-in state to the shared modal. -->
-                    <button type="button" class="checkin-btn" data-amenity="{{ item.purpose }}"
-                        data-action="{% if item.checked_in %}out{% else %}in{% endif %}"
+                    {% if item.available_member_names %}
+                    <button type="button" class="checkin-btn"
+                        data-amenity="{{ item.purpose }}"
+                        data-amenity-id="{{ item.amenity_id }}"
+                        data-action="in"
+                        data-members="{{ item.available_member_names|tojson|forceescape }}"
                         onclick="openModal(this)"
-                        {% if not item.checked_in and (item.maintenance_mode or item.max_capacity is none or item.count >= item.max_capacity) %}disabled{% endif %}>
-                        {% if item.checked_in %}Check Out
-                        {% elif item.maintenance_mode %}Check In Disabled
+                        {% if item.maintenance_mode or item.max_capacity is none or item.count >= item.max_capacity %}disabled{% endif %}>
+                        {% if item.maintenance_mode %}Check In Disabled
                         {% elif item.max_capacity is none %}Capacity Not Set
                         {% elif item.count >= item.max_capacity %}Full
                         {% else %}Check In{% endif %}
                     </button>
+                    {% endif %}
+                    {% if item.active_member_names %}
+                    <button type="button" class="checkin-btn"
+                        data-amenity="{{ item.purpose }}"
+                        data-amenity-id="{{ item.amenity_id }}"
+                        data-action="out"
+                        data-members="{{ item.active_member_names|tojson|forceescape }}"
+                        onclick="openModal(this)">
+                        Check Out
+                    </button>
+                    {% endif %}
                     {% endif %}
                 </div>
                 {% endfor %}
@@ -178,35 +256,28 @@
 
                         <input type="hidden" id="selectedAmenity" name="amenity_name">
 
+                        <input type="hidden" id="selectedAmenityId" name="amenity_id">
+
                         <input type="hidden" id="selectedAction" name="action">
 
-                        <label>
+                        <div id="memberOptions">
+                            {% for member_name in household_member_names %}
+                            <div data-member-option data-member-name="{{ member_name }}">
+                                <label>
+                                    <input type="radio" name="member"
+                                        value="{% if member_name == logged_in_user %}Me{% else %}{{ member_name }}{% endif %}"
+                                        {% if member_name == logged_in_user %}checked{% endif %}>
+                                    {% if member_name == logged_in_user %}Me{% else %}{{ member_name }}{% endif %}
+                                </label>
+                            </div>
+                            {% endfor %}
+                        </div>
 
-                            <input type="radio" name="member" value="Me" checked>
+                        <p id="noActiveMemberMessage" hidden>
+                            No eligible family members are available for this action.
+                        </p>
 
-                            Me
-
-                        </label>
-
-                        <br>
-
-                        {% for member in family_members %}
-
-                        <label>
-
-                            <input type="radio" name="member" value="{{ member.member_name }}">
-
-                            {{ member.member_name }}
-
-                        </label>
-
-                        <br>
-
-                        {% endfor %}
-
-                        <br>
-
-                        <button type="submit" class="checkin-btn">
+                        <button type="submit" class="checkin-btn" id="memberModalSubmit">
 
                             Continue
 
@@ -404,8 +475,40 @@ function openModal(button){
     ).value = button.dataset.amenity;
 
     document.getElementById(
-        'selectedAction'
-    ).value = button.dataset.action;
+        'selectedAmenityId'
+    ).value = button.dataset.amenityId;
+
+    const action = button.dataset.action;
+    const eligibleMembers = JSON.parse(button.dataset.members || "[]");
+    const options = document.querySelectorAll("[data-member-option]");
+    let firstVisibleRadio = null;
+
+    options.forEach(option => {
+        const radio = option.querySelector('input[name="member"]');
+        const visible = eligibleMembers.includes(option.dataset.memberName);
+
+        option.hidden = !visible;
+        radio.disabled = !visible;
+        if (!visible) {
+            radio.checked = false;
+        } else if (firstVisibleRadio === null) {
+            firstVisibleRadio = radio;
+        }
+    });
+
+    if (firstVisibleRadio) {
+        firstVisibleRadio.checked = true;
+    }
+
+    const emptyMessage = document.getElementById('noActiveMemberMessage');
+    emptyMessage.textContent = action === "out"
+        ? "No family members are currently checked in to this amenity."
+        : "Everyone in your household is already checked in to this amenity.";
+    emptyMessage.hidden = firstVisibleRadio !== null;
+    document.getElementById('memberModalSubmit').disabled =
+        firstVisibleRadio === null;
+
+    document.getElementById('selectedAction').value = action;
 
     document.getElementById(
         'memberModal'
@@ -438,6 +541,149 @@ function closeProfile(){
     document
         .getElementById('sidebarOverlay')
         .classList.remove('active');
+}
+
+function toggleProfileEdit(show) {
+    document.getElementById("profile-view").hidden = show;
+    document.getElementById("profile-edit-form").hidden = !show;
+    document.getElementById("profile-update-status").textContent = "";
+    if (show) {
+        document.getElementById("profile-mobile").focus();
+    }
+}
+
+function addNewFamilyRow() {
+    const row = document.createElement("div");
+    row.className = "new-family-row";
+
+    for (const [labelText, inputName, maxLength] of [
+        ["Name", "new_member_name", "100"],
+        ["Relationship", "new_relationship", "50"],
+    ]) {
+        const label = document.createElement("label");
+        label.textContent = labelText;
+
+        const input = document.createElement("input");
+        input.type = "text";
+        input.name = inputName;
+        input.maxLength = Number(maxLength);
+
+        label.appendChild(input);
+        row.appendChild(label);
+    }
+
+    document.getElementById("new-family-members").appendChild(row);
+}
+
+function resetNewFamilyRows() {
+    document.getElementById("new-family-members").replaceChildren();
+    addNewFamilyRow();
+}
+
+function renderProfileFamilyMembers(members) {
+    const familyView = document.getElementById("profile-family-view");
+    const familyEditList = document.getElementById("profile-family-edit-list");
+    familyView.replaceChildren();
+    familyEditList.replaceChildren();
+
+    if (members.length === 0) {
+        const emptyView = document.createElement("li");
+        emptyView.className = "profile-family-empty";
+        emptyView.textContent = "No family members added.";
+        familyView.appendChild(emptyView);
+
+        const emptyEdit = document.createElement("p");
+        emptyEdit.textContent = "No family members added.";
+        familyEditList.appendChild(emptyEdit);
+        return;
+    }
+
+    members.forEach((member, index) => {
+        const description = member.relationship
+            ? `${member.member_name}: ${member.relationship}`
+            : member.member_name;
+
+        const viewItem = document.createElement("li");
+        viewItem.textContent = description;
+        familyView.appendChild(viewItem);
+
+        const editRow = document.createElement("div");
+        editRow.className = "profile-family-edit-row";
+        const memberText = document.createElement("span");
+        memberText.textContent = description;
+        editRow.appendChild(memberText);
+
+        const removeLabel = document.createElement("label");
+        const removeCheckbox = document.createElement("input");
+        removeCheckbox.type = "checkbox";
+        removeCheckbox.name = "remove_member";
+        removeCheckbox.value = index;
+        removeLabel.appendChild(removeCheckbox);
+        removeLabel.append(" Remove");
+        editRow.appendChild(removeLabel);
+
+        const nameInput = document.createElement("input");
+        nameInput.type = "hidden";
+        nameInput.name = "family_member_name";
+        nameInput.value = member.member_name;
+        nameInput.defaultValue = member.member_name;
+        editRow.appendChild(nameInput);
+
+        const relationshipInput = document.createElement("input");
+        relationshipInput.type = "hidden";
+        relationshipInput.name = "family_member_relationship";
+        relationshipInput.value = member.relationship || "";
+        relationshipInput.defaultValue = member.relationship || "";
+        editRow.appendChild(relationshipInput);
+
+        familyEditList.appendChild(editRow);
+    });
+}
+
+function cancelProfileEdit() {
+    profileEditForm.reset();
+    resetNewFamilyRows();
+    toggleProfileEdit(false);
+}
+
+const profileEditForm = document.getElementById("profile-edit-form");
+if (profileEditForm) {
+    document.getElementById("add-family-row").addEventListener("click", addNewFamilyRow);
+
+    profileEditForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const saveButton = document.getElementById("save-profile");
+        const status = document.getElementById("profile-update-status");
+        saveButton.disabled = true;
+        status.textContent = "Saving...";
+
+        try {
+            const response = await fetch(profileEditForm.action, {
+                method: "POST",
+                body: new FormData(profileEditForm),
+                headers: { "Accept": "application/json" },
+            });
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                throw new Error(result.error || "Profile could not be saved.");
+            }
+
+            document.getElementById("profile-mobile-display").textContent =
+                `📱${result.mobile}`;
+            const mobileInput = document.getElementById("profile-mobile");
+            mobileInput.value = result.mobile;
+            mobileInput.defaultValue = result.mobile;
+            renderProfileFamilyMembers(result.family_members);
+
+            resetNewFamilyRows();
+            toggleProfileEdit(false);
+            status.textContent = result.message;
+        } catch (error) {
+            status.textContent = error.message;
+        } finally {
+            saveButton.disabled = false;
+        }
+    });
 }
 
 </script>

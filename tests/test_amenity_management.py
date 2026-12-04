@@ -1,7 +1,13 @@
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from app import app, get_amenity_checkin_error, maintenance_mode_enabled
+from app import (
+    app,
+    get_amenities,
+    get_amenity_checkin_error,
+    get_amenity_emoji,
+    maintenance_mode_enabled,
+)
 
 
 class AmenityManagementTests(unittest.TestCase):
@@ -13,6 +19,101 @@ class AmenityManagementTests(unittest.TestCase):
     def sign_in_as_admin(self):
         with self.client.session_transaction() as session:
             session["is_admin"] = True
+
+    def test_amenity_emoji_matches_name_and_has_a_fallback(self):
+        self.assertEqual(get_amenity_emoji("Table Tennis"), "🏓")
+        self.assertEqual(get_amenity_emoji("Swimming Pool"), "🏊")
+        self.assertEqual(get_amenity_emoji("Yoga Studio"), "🧘")
+        self.assertEqual(get_amenity_emoji("Unknown Amenity"), "🏢")
+
+    def test_resident_amenity_list_excludes_disabled_amenities(self):
+        cursor = Mock()
+        connection = Mock()
+        connection.cursor.return_value = cursor
+        cursor.fetchall.return_value = []
+
+        with patch("app.get_db_connection", return_value=connection):
+            self.assertEqual(get_amenities(), [])
+
+        self.assertIn("WHERE is_active = TRUE", cursor.execute.call_args.args[0])
+
+    def test_admin_can_add_an_amenity(self):
+        self.sign_in_as_admin()
+
+        with patch("app.add_amenity", return_value=True) as add_amenity:
+            response = self.client.post(
+                "/admin/amenities",
+                data={"amenity_name": "Yoga Studio", "max_capacity": "18"},
+            )
+
+        self.assertEqual(response.status_code, 302)
+        add_amenity.assert_called_once_with("Yoga Studio", 18)
+
+    def test_non_admin_cannot_add_an_amenity(self):
+        with patch("app.add_amenity") as add_amenity:
+            response = self.client.post(
+                "/admin/amenities",
+                data={"amenity_name": "Yoga Studio"},
+            )
+
+        self.assertEqual(response.status_code, 302)
+        add_amenity.assert_not_called()
+
+    def test_admin_can_disable_an_unoccupied_amenity(self):
+        self.sign_in_as_admin()
+
+        with patch(
+            "app.get_amenity_details",
+            return_value={"amenity_id": 8, "is_active": True},
+        ), patch(
+            "app.get_current_occupancy",
+            return_value=[{"amenity_id": 8, "count": 0}],
+        ), patch("app.set_amenity_active") as set_active:
+            response = self.client.post(
+                "/admin/amenities/8/status",
+                data={"is_active": "false"},
+            )
+
+        self.assertEqual(response.status_code, 302)
+        set_active.assert_called_once_with(8, False)
+
+    def test_admin_can_enable_a_disabled_amenity(self):
+        self.sign_in_as_admin()
+
+        with patch(
+            "app.get_amenity_details",
+            return_value={"amenity_id": 8, "is_active": False},
+        ), patch("app.get_current_occupancy") as get_occupancy, patch(
+            "app.set_amenity_active"
+        ) as set_active:
+            response = self.client.post(
+                "/admin/amenities/8/status",
+                data={"is_active": "true"},
+            )
+
+        self.assertEqual(response.status_code, 302)
+        get_occupancy.assert_not_called()
+        set_active.assert_called_once_with(8, True)
+
+    def test_admin_cannot_disable_an_occupied_amenity(self):
+        self.sign_in_as_admin()
+
+        with patch(
+            "app.get_amenity_details",
+            return_value={"amenity_id": 8, "is_active": True},
+        ), patch(
+            "app.get_current_occupancy",
+            return_value=[{"amenity_id": 8, "count": 1}],
+        ), patch("app.set_amenity_active") as set_active:
+            response = self.client.post(
+                "/admin/amenities/8/status",
+                data={"is_active": "false"},
+            )
+
+        self.assertEqual(response.status_code, 302)
+        set_active.assert_not_called()
+        with self.client.session_transaction() as session:
+            self.assertIn("cannot be disabled", session["_flashes"][0][1])
 
     def test_admin_can_save_capacity_and_maintenance_mode(self):
         self.sign_in_as_admin()
@@ -134,7 +235,10 @@ class AmenityManagementTests(unittest.TestCase):
         }
         with patch("app.get_resident_details", return_value=resident), patch(
             "app.get_amenity_checkin_error"
-        ) as checkin_error, patch("app.update_out_time") as update_out_time:
+        ) as checkin_error, patch(
+            "app.get_active_members",
+            return_value=[{"name": "Resident One"}],
+        ), patch("app.update_out_time") as update_out_time:
             response = self.client.post(
                 "/family-checkin",
                 data={
@@ -220,7 +324,7 @@ class AmenityManagementTests(unittest.TestCase):
         ), patch("app.get_current_announcement", return_value=None), patch(
             "app.get_family_activity_insights", return_value={}
         ), patch("app.get_family_members", return_value=[]), patch(
-            "app.is_checked_in", return_value=False
+            "app.get_active_members", return_value=[]
         ):
             response = self.client.get("/")
 

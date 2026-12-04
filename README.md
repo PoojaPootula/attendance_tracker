@@ -32,3 +32,14 @@ Current Status
 After signing in as super admin, add societies and their flats in **Societies & Flats**.
 Residents can then select a society and one of its configured flats during registration.
 If their society is missing, the registration page emails a request to the configured super-admin address.
+
+## Existing database updates
+
+Back up the application database before applying schema changes. If these updates have not
+already been applied, run the matching scripts from `database/` against the same database
+configured for the app:
+
+- `migrate_amenity_activation.sql` adds the amenity enable/disable flag.
+- `migrate_tenant_owner_details.sql` adds tenant owner contact fields.
+- `migrate_attendance_amenity_id.sql` links attendance records to stable amenity IDs and
+  enables the admin manual checkout action.
