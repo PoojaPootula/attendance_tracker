@@ -122,9 +122,16 @@ def add_society():
 
     society_name = request.form.get("society_name", "").strip()
     city = request.form.get("city", "").strip()
+    admin_whatsapp = request.form.get("admin_whatsapp", "").strip()
     if not society_name or len(society_name) > 100 or len(city) > 100:
         flash("Enter a society name (up to 100 characters) and a valid city.", "error")
         return redirect(url_for('admin.admin') + '#societies-section')
+    if admin_whatsapp:
+        try:
+            admin_whatsapp = services.normalize_whatsapp_number(admin_whatsapp)
+        except ValueError as error:
+            flash(str(error), "error")
+            return redirect(url_for('admin.admin') + '#societies-section')
 
     conn = database.get_db_connection()
     cursor = conn.cursor()
@@ -143,13 +150,43 @@ def add_society():
         return redirect(url_for('admin.admin') + '#societies-section')
 
     cursor.execute("""
-        INSERT INTO societies (society_name, city, status)
-        VALUES (%s, %s, 'ACTIVE')
-    """, (society_name, city or None))
+        INSERT INTO societies (society_name, city, admin_whatsapp, status)
+        VALUES (%s, %s, %s, 'ACTIVE')
+    """, (society_name, city or None, admin_whatsapp or None))
     conn.commit()
     cursor.close()
     conn.close()
     flash("Society added. Add its flats before residents register.", "success")
+    return redirect(url_for('admin.admin') + '#societies-section')
+
+@bp.route('/admin/societies/<int:society_id>/whatsapp', methods=['POST'])
+def update_society_whatsapp(society_id):
+    if not session.get("is_super_admin"):
+        return redirect('/')
+
+    admin_whatsapp = request.form.get("admin_whatsapp", "").strip()
+    if admin_whatsapp:
+        try:
+            admin_whatsapp = services.normalize_whatsapp_number(admin_whatsapp)
+        except ValueError as error:
+            flash(str(error), "error")
+            return redirect(url_for('admin.admin') + '#societies-section')
+
+    conn = database.get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+        UPDATE societies
+        SET admin_whatsapp = %s
+        WHERE society_id = %s AND UPPER(status) = 'ACTIVE'
+    """, (admin_whatsapp or None, society_id))
+    updated = cursor.rowcount > 0
+    conn.commit()
+    cursor.close()
+    conn.close()
+    if updated:
+        flash("Society administrator WhatsApp number saved.", "success")
+    else:
+        flash("The selected society could not be found.", "error")
     return redirect(url_for('admin.admin') + '#societies-section')
 
 @bp.route('/admin/societies/<int:society_id>/flats', methods=['POST'])

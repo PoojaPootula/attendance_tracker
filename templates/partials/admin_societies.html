@@ -11,6 +11,8 @@
                         placeholder="Society name" required>
                     <input type="text" name="city" maxlength="100"
                         placeholder="City (optional)">
+                    <input type="tel" name="admin_whatsapp" maxlength="20"
+                        placeholder="Admin WhatsApp (international number)">
                     <button type="submit">Add society</button>
                 </form>
 
@@ -21,6 +23,18 @@
                             <h3>{{ society.society_name }}</h3>
                             {% if society.city %}<p>{{ society.city }}</p>{% endif %}
                         </div>
+                        <form method="POST"
+                            action="{{ url_for('admin.update_society_whatsapp', society_id=society.society_id) }}"
+                            class="society-flat-form">
+                            <label for="admin-whatsapp-{{ society.society_id }}">
+                                Admin WhatsApp (include country code)
+                            </label>
+                            <input id="admin-whatsapp-{{ society.society_id }}" type="tel"
+                                name="admin_whatsapp" maxlength="20"
+                                value="{{ society.admin_whatsapp or '' }}"
+                                placeholder="e.g. +91 9876543210">
+                            <button type="submit">Save contact</button>
+                        </form>
                         <form method="POST"
                             action="{{ url_for('admin.add_society_flat', society_id=society.society_id) }}"
                             class="society-flat-form">

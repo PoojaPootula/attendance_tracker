@@ -165,7 +165,34 @@ def register():
     cursor.close()
     conn.close()
 
-    return render_template("register_success.html", name=name)
+    selected_society = next(
+        society for society in societies
+        if society["society_id"] == society_id
+    )
+    notification_error = None
+    try:
+        services.send_resident_registration_notification(
+            selected_society.get("admin_whatsapp"),
+            name,
+            flat,
+            selected_society["society_name"],
+        )
+    except (RuntimeError, OSError, ValueError) as error:
+        current_app.logger.error(
+            "Could not notify the administrator about resident registration %s: %s",
+            resident_id,
+            error,
+        )
+        notification_error = (
+            "The registration was saved, but we couldn't notify the society "
+            "administrator. Please contact them directly."
+        )
+
+    return render_template(
+        "register_success.html",
+        name=name,
+        notification_error=notification_error,
+    )
 
 @bp.route('/request-society', methods=['POST'])
 def request_society():

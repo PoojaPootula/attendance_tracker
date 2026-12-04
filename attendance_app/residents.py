@@ -116,10 +116,10 @@ def get_pending_residents():
     cursor = conn.cursor(dictionary=True)
 
     cursor.execute("""
-        SELECT *
+        SELECT *, created_at AS requested_at
         FROM residents
         WHERE status = 'pending'
-        ORDER BY name
+        ORDER BY requested_at DESC
     """)
 
     residents = cursor.fetchall()

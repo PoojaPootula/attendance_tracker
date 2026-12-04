@@ -7,6 +7,7 @@
                 <th scope="col">Flat</th>
                 <th scope="col">Mobile</th>
                 <th scope="col">Type</th>
+                <th scope="col">Requested At</th>
                 <th scope="col">Status</th>
                 <th scope="col">Action</th>
             </tr>
@@ -19,6 +20,13 @@
                 <td>{{ resident.flat }}</td>
                 <td>{{ resident.mobile }}</td>
                 <td>{{ resident.resident_type }}</td>
+                <td>
+                    {% if resident.requested_at %}
+                        {{ resident.requested_at.strftime("%Y-%m-%d %H:%M") }}
+                    {% else %}
+                        -
+                    {% endif %}
+                </td>
                 <td><span class="resident-status">{{ resident.status }}</span></td>
                 <td>
                     <div class="resident-actions">
@@ -36,7 +44,7 @@
             </tr>
             {% else %}
             <tr>
-                <td class="empty-residents" colspan="7">No pending resident approvals.</td>
+                <td class="empty-residents" colspan="8">No pending resident approvals.</td>
             </tr>
             {% endfor %}
         </tbody>

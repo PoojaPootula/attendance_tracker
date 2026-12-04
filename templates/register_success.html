@@ -12,6 +12,9 @@
         <p>
             Your registration request has been submitted successfully.
         </p>
+        {% if notification_error %}
+        <p role="alert">{{ notification_error }}</p>
+        {% endif %}
         <p>
             The community administrator will review and approve your request.
         </p>

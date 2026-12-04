@@ -6,7 +6,9 @@ from .societies import (
     get_active_societies,
     get_active_flats,
     get_society_management_data,
+    normalize_whatsapp_number,
     build_society_request_whatsapp_url,
+    send_resident_registration_notification,
 )
 
 from .auth import (
@@ -67,7 +69,9 @@ __all__ = [
     "get_active_societies",
     "get_active_flats",
     "get_society_management_data",
+    "normalize_whatsapp_number",
     "build_society_request_whatsapp_url",
+    "send_resident_registration_notification",
     "get_last_n_months",
     "is_password_hash",
     "verify_password",

@@ -50,6 +50,29 @@ If their society is missing, the registration page opens WhatsApp with a
 pre-filled request to the configured super-admin number. The resident reviews
 the message and taps **Send**; no email account or SMTP credentials are needed.
 
+## New resident registration notifications
+
+Apply `database/migrate_society_admin_whatsapp.sql` to add a WhatsApp contact for
+each society. Configure the society administrator's international WhatsApp number
+in **Admin → Societies & Flats**. Existing societies need this contact set before
+their registration requests can trigger notifications.
+
+Set these application environment variables for the Avenly WhatsApp Cloud API
+sender and an approved WhatsApp message template:
+
+```text
+WHATSAPP_ACCESS_TOKEN=...
+WHATSAPP_PHONE_NUMBER_ID=...
+WHATSAPP_GRAPH_API_VERSION=vN.N
+WHATSAPP_TEMPLATE_NAME=resident_registration_pending
+WHATSAPP_TEMPLATE_LANGUAGE=en_US
+```
+
+The approved template must have three body parameters in this order: resident
+name, flat number, and society name. If delivery fails, the registration remains
+saved, the failure is logged, and the registration confirmation tells the
+resident to contact the administrator directly.
+
 ## Existing database updates
 
 Back up the application database before applying schema changes. If these updates have not
@@ -60,3 +83,5 @@ configured for the app:
 - `migrate_tenant_owner_details.sql` adds tenant owner contact fields.
 - `migrate_attendance_amenity_id.sql` links attendance records to stable amenity IDs and
   enables the admin manual checkout action.
+- `migrate_society_admin_whatsapp.sql` adds the per-society WhatsApp destination used
+  for new resident registration notifications.

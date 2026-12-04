@@ -1,4 +1,5 @@
 import unittest
+from datetime import datetime
 from unittest.mock import ANY, Mock, patch
 
 from app import app, get_attendance_dashboard, reject_resident
@@ -100,6 +101,7 @@ class AdminResidentsRouteTests(unittest.TestCase):
             "flat": "A1",
             "mobile": "9876543210",
             "resident_type": "Owner",
+            "requested_at": datetime(2026, 12, 4, 10, 30),
             "status": "pending",
         }]
         analytics = {
@@ -185,6 +187,8 @@ class AdminResidentsRouteTests(unittest.TestCase):
             self.assertIn(b'href="#residents-section"', admin_page.data)
             self.assertIn(b'href="#attendance-section"', admin_page.data)
             self.assertIn(b"Resident One", admin_page.data)
+            self.assertIn(b"Requested At", admin_page.data)
+            self.assertIn(b"2026-12-04 10:30", admin_page.data)
             self.assertIn(b"Reject", admin_page.data)
             self.assertIn(b"/reject-resident/RESIDENT1", admin_page.data)
             self.assertIn(b"Today's Check-ins", admin_page.data)

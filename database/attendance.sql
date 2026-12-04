@@ -151,6 +151,7 @@ CREATE TABLE `societies` (
   `society_id` int NOT NULL AUTO_INCREMENT,
   `society_name` varchar(100) NOT NULL,
   `city` varchar(100) DEFAULT NULL,
+  `admin_whatsapp` varchar(15) DEFAULT NULL,
   `status` varchar(20) DEFAULT 'ACTIVE',
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`society_id`)
@@ -163,7 +164,7 @@ CREATE TABLE `societies` (
 
 LOCK TABLES `societies` WRITE;
 /*!40000 ALTER TABLE `societies` DISABLE KEYS */;
-INSERT INTO `societies` VALUES (1,'Ivy Apartments','Pune','ACTIVE','2026-11-29 05:37:39');
+INSERT INTO `societies` (`society_id`,`society_name`,`city`,`status`,`created_at`) VALUES (1,'Ivy Apartments','Pune','ACTIVE','2026-11-29 05:37:39');
 /*!40000 ALTER TABLE `societies` ENABLE KEYS */;
 UNLOCK TABLES;
 
