@@ -52,7 +52,13 @@
             </div>
         </section>
         {% endif %}
+        {% include "partials/home_community_activity.html" %}
+        {% include "partials/home_family_insights.html" %}
         {% include "partials/home_profile.html" %}
+        <footer class="site-footer">
+            <p class="site-footer-signoff">Built with ❤️ for Community Living</p>
+            <p class="site-footer-tagline">©️ 2026 avenly. All rights reserved.</p>
+        </footer>
     </div>
 </body>
 <script src="{{ url_for('static', filename='js/home.js') }}"></script>
