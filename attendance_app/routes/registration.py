@@ -188,11 +188,14 @@ def register():
             "administrator. Please contact them directly."
         )
 
-    return render_template(
-        "register_success.html",
-        name=name,
-        notification_error=notification_error,
-    )
+    if notification_error:
+        flash(notification_error, "warning")
+    else:
+        flash(
+            "Your registration is with the community team for review.",
+            "success",
+        )
+    return redirect(url_for("registration.register"))
 
 @bp.route('/request-society', methods=['POST'])
 def request_society():

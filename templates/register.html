@@ -133,6 +133,23 @@
         </div>
 
     </div>
+    {% with registration_messages = get_flashed_messages(with_categories=true) %}
+    {% if registration_messages %}
+    <dialog id="registration-confirmation" class="registration-confirmation"
+        aria-labelledby="registration-confirmation-title">
+        <div class="registration-confirmation-content">
+            <h2 id="registration-confirmation-title">Request received</h2>
+            {% for category, message in registration_messages %}
+            <p class="registration-confirmation-message {{ category }}"
+                role="{{ 'alert' if category == 'warning' else 'status' }}">{{ message }}</p>
+            {% endfor %}
+            <button type="button" class="auth-btn" id="dismiss-registration-confirmation">
+                Continue
+            </button>
+        </div>
+    </dialog>
+    {% endif %}
+    {% endwith %}
     <script>
         const passwordInput = document.getElementById("password");
         const passwordStrength = document.getElementById("password-strength");
@@ -244,6 +261,13 @@
 
         residentTypeSelect.addEventListener("change", updateTenantOwnerFields);
         updateTenantOwnerFields();
+
+        const registrationConfirmation = document.getElementById("registration-confirmation");
+        if (registrationConfirmation) {
+            registrationConfirmation.showModal();
+            document.getElementById("dismiss-registration-confirmation")
+                .addEventListener("click", () => registrationConfirmation.close());
+        }
     </script>
 </body>
 

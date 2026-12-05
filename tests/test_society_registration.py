@@ -78,10 +78,12 @@ class SocietyRegistrationTests(unittest.TestCase):
                 "resident_type": "Tenant",
                 "owner_name": "Owner Resident",
                 "owner_mobile": "1234567890",
-            })
+            }, follow_redirects=True)
 
         insert_values = cursor.execute.call_args.args[1]
         self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Request received", response.data)
+        self.assertIn(b"Your registration is with the community team for review.", response.data)
         self.assertEqual(insert_values[8:], ("Owner Resident", "1234567890"))
         connection.commit.assert_called_once()
         notify_admin.assert_called_once_with(
@@ -127,7 +129,7 @@ class SocietyRegistrationTests(unittest.TestCase):
                 "mobile": "9876543210",
                 "password": "P@ssword1234",
                 "resident_type": "Owner",
-            })
+            }, follow_redirects=True)
 
         self.assertEqual(response.status_code, 200)
         get_flats.assert_called_once_with(2)
@@ -162,7 +164,7 @@ class SocietyRegistrationTests(unittest.TestCase):
                 "mobile": "9876543210",
                 "password": "P@ssword1234",
                 "resident_type": "Owner",
-            })
+            }, follow_redirects=True)
 
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"registration was saved", response.data)

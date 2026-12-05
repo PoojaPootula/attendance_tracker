@@ -1104,6 +1104,40 @@ table {
     font-weight: bold;
     cursor: pointer;
 }
+.registration-confirmation {
+    width: min(360px, calc(100% - 32px));
+    padding: 0;
+    border: 1px solid #e5e1d8;
+    border-radius: 16px;
+    color: #353c35;
+    background: #fff;
+    box-shadow: 0 16px 48px rgba(35, 44, 35, 0.2);
+}
+.registration-confirmation::backdrop {
+    background: rgba(35, 44, 35, 0.42);
+    backdrop-filter: blur(2px);
+}
+.registration-confirmation-content {
+    padding: 24px;
+    text-align: center;
+}
+.registration-confirmation-content h2 {
+    margin: 0 0 10px;
+    color: #426d4c;
+    font-size: 21px;
+}
+.registration-confirmation-content .registration-confirmation-message {
+    margin: 0 0 18px;
+    color: #667066;
+    font-size: 14px;
+    line-height: 1.5;
+}
+.registration-confirmation-content .registration-confirmation-message.warning {
+    color: #805500;
+}
+.registration-confirmation-content .auth-btn {
+    margin: 0;
+}
 .full-message {
     color: #ff4d4d;
     font-weight: bold;
